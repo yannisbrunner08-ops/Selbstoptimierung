@@ -231,6 +231,7 @@ textarea.ivin1{resize:vertical;min-height:120px;line-height:1.4}
 .fld select{display:block;width:100%;margin-top:4px;font:inherit;font-size:16px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:10px 12px;min-height:44px}
 .fxstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 4px}
 .fxstats div{background:var(--bg);border-radius:14px;padding:10px;text-align:center}.fxstats b{display:block;font-size:22px;font-weight:800;color:var(--g)}.fxstats span{font-size:12px;color:var(--mute);font-weight:600}
+.item.term .t{font-size:14.5px;color:var(--ink);font-weight:700}.tico{flex:none;width:28px;text-align:center;color:var(--g);font-size:20px;font-weight:800}
 .banner.alarm{background:#fbe9e3;border-color:var(--warn);color:var(--warn)}.banner.alarm small{color:var(--warn)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -393,6 +394,7 @@ textarea.ivin1{resize:vertical;min-height:120px;line-height:1.4}
       <button class="btn pri wide" id="meIv">Interview und Profil</button>
       <button class="btn wide" id="meNotify">Mitteilungen</button>
       <button class="btn wide" id="meCheck">Wochen-Check-in machen</button>
+      <button class="btn wide" id="mePlan">Woche planen (Termine, Pflichten)</button>
       <button class="btn wide" id="meSync">Jetzt synchronisieren</button>
       <button class="btn wide" id="meOut">Abmelden</button>
       <button class="linkbtn" id="meClose">Schliessen</button>
@@ -485,7 +487,7 @@ let DB=store.get('selbst-data',null)||{days:{},credits:{c:14,ice:0,u:0}};
 {const old=store.get('fokus-'+TODAY,null);if(old&&!DB.days[TODAY])DB.days[TODAY]=Object.assign({u:Date.now()},old)}
 function ensure(){
  const p=DB.profile=DB.profile||{};p.a=p.a||{};p.goals=p.goals||[];p.pos=p.pos||{};p.done=p.done||{};p.sentences=p.sentences||[];p.u=p.u||0;
- const l=DB.learn=DB.learn||{};l.ev=l.ev||{};l.wk=l.wk||{};l.votes=l.votes||{};l.iced=l.iced||{};l.edits=l.edits||{};l.plans=l.plans||{};l.minis=l.minis||{};l.jar=l.jar||[];l.u=l.u||0;
+ const l=DB.learn=DB.learn||{};l.ev=l.ev||{};l.wk=l.wk||{};l.votes=l.votes||{};l.iced=l.iced||{};l.edits=l.edits||{};l.plans=l.plans||{};l.minis=l.minis||{};l.jar=l.jar||[];l.wp=l.wp||{};l.u=l.u||0;
  DB.notify=DB.notify||{u:0}}
 ensure();
 const day=()=>DB.days[TODAY]||(DB.days[TODAY]={done:{},extra:[],off:false,u:0});
@@ -524,7 +526,15 @@ function buildTasks(){
   (a.habits||[]).forEach(n=>{const m=(a.habitAmt||{})[n];out.push({id:'h:'+n,g:'Gewohnheiten',t:n+(m?': '+m:''),p:hp})});
   if(a.quit)out.push({id:'quit',g:'Gewohnheiten',t:'Heute ohne: '+a.quit,p:hp+1});
   BASE=out}
+ /* Muss-Aufgaben aus der Wochenplanung: stehen jeden Tag drin, bis sie erledigt sind */
+ const wp=WP();if(wp&&wp.must){const mk=monday(now);wp.must.forEach((m,i)=>{const id='wm:'+mk+':'+i;if(!doneEarlierThisWeek(id))BASE.unshift({id,g:'Muss diese Woche',t:m,p:2})})}
  BASE.forEach(t=>{if(L.edits[t.id])t.t=L.edits[t.id]})}
+/* ---------- Wochenplanung (jeden Sonntag oder am Montag) ---------- */
+const WP=()=>L.wp[monday(now)]||null;
+const planKey=()=>wd>=5?key(new Date(t0.getTime()+(7-wd)*dayMs)):monday(now);
+function doneEarlierThisWeek(id){const m=monday(now);for(const k in DB.days)if(k>=m&&k<TODAY&&DB.days[k].done&&DB.days[k].done[id])return true;return false}
+const termHeute=()=>{const w=WP();return w&&w.ter&&w.ter[wd]?String(w.ter[wd]).split(/\s*[;,\n]\s*(?=\d|[A-ZÄÖÜ])/).filter(Boolean):[]};
+const busyToday=()=>{const w=WP();return !!(w&&w.busy&&w.busy.includes(wd))};
 
 /* Wie viele Aufgaben zeigen? Erst deine Antwort, dann lernt die App aus deinen echten Tagen. */
 function pastDays(n){const f=firstDay(),out=[];
@@ -534,8 +544,8 @@ function pastDays(n){const f=firstDay(),out=[];
  return out}
 function capInfo(){const want=A().cap||0,R=pastDays(14).filter(d=>d.has);
  if(R.length>=5){const avg=R.reduce((s,d)=>s+d.n,0)/R.length;
-  const lim=Math.max(3,Math.min(want||15,Math.round(avg)+1));return {cap:lim,learned:true,avg,want}}
- return {cap:want,learned:false,want}}
+  let lim=Math.max(3,Math.min(want||15,Math.round(avg)+1));if(busyToday())lim=Math.max(2,Math.round(lim*.6));return {cap:lim,learned:true,avg,want}}
+ return {cap:want&&busyToday()?Math.max(2,Math.round(want*.6)):want,learned:false,want}}
 let hiddenN=0;
 function tasks(){
  let b=BASE.slice();hiddenN=0;
@@ -543,7 +553,7 @@ function tasks(){
  /* Minimaltag: dein Minimum plus jede Aufgabe mit 2-Minuten-Version (Atomic Habits) */
  if(st.min&&(min.length||Object.keys(L.minis).length))b=b.filter(t=>min.includes(t.id)||L.minis[t.id]||st.done[t.id]).map(t=>L.minis[t.id]&&!st.done[t.id]?Object.assign({},t,{t:L.minis[t.id],full:t.t,mini:1,p:1}):t);
  else{const c=capInfo().cap;
-  if(c&&b.length>c){const rank=t=>st.done[t.id]?0:min.includes(t.id)?1:t.g==='Ziele'?2:t.g==='Wochenskill'?3:t.g==='Sport'?4:5;
+  if(c&&b.length>c){const rank=t=>st.done[t.id]?0:min.includes(t.id)?1:t.g==='Muss diese Woche'?1:t.g==='Ziele'?2:t.g==='Wochenskill'?3:t.g==='Sport'?4:5;
    const keep=new Set(b.map((t,i)=>[rank(t),i,t]).sort((x,y)=>x[0]-y[0]||x[1]-y[1]).slice(0,c).map(x=>x[2].id));
    hiddenN=b.length-c;b=b.filter(t=>keep.has(t.id))}}
  return b.concat(st.extra.map(t=>st.min&&L.minis[t.id]&&!st.done[t.id]?Object.assign({},t,{t:L.minis[t.id],full:t.t,mini:1,p:1}):t))}
@@ -562,7 +572,8 @@ function say(k){const t=A().tone||'',c=t.startsWith('Streng')?0:t.startsWith('Lo
 /* ---------- Kopf ---------- */
 function renderHead(){
  const n=A().name;
- $('hello').textContent=(h<11?'Guten Morgen':h<18?'Guten Tag':'Guten Abend')+(n?', '+n:'')+' · '+now.toLocaleDateString('de-CH',{weekday:'short',day:'numeric',month:'long'});
+ const w=WP();
+ $('hello').textContent=(h<11?'Guten Morgen':h<18?'Guten Tag':'Guten Abend')+(n?', '+n:'')+' · '+now.toLocaleDateString('de-CH',{weekday:'short',day:'numeric',month:'long'})+(w&&w.mode?' · '+w.mode:'')+(busyToday()?' · voller Tag':'');
  $('meBtn').textContent=(n||'Y').trim().charAt(0).toUpperCase();
  $('skDay').textContent=wd+1;
  $('skToday').textContent='Heute: '+(A().skillMin||10)+' Minuten ein Video ohne Ton schauen und Wörter wie «ja», «nein», «danke» erkennen.'}
@@ -637,7 +648,9 @@ function renderList(ts){
  const bh=bestHours(),hr=now.getHours()+now.getMinutes()/60;
  const open=ts.filter(t=>!st.done[t.id]).map((t,i)=>[t,i,bh[t.id]]).sort((x,y)=>{
   const dx=x[2]==null?99:Math.abs(x[2]-hr),dy=y[2]==null?99:Math.abs(y[2]-hr);return dx-dy||x[1]-y[1]}).slice(0,$('banner').hidden?3:2).map(x=>x[0]);
- $('next').innerHTML=open.length?open.map(t=>itemHtml(t,false)).join(''):'<li class="alldone">'+say('alldone')+'</li>';
+ const ter=termHeute(),terH=ter.slice(0,$('banner').hidden?2:1).map(x=>'<li class="item term"><span class="tico">◷</span><span class="t">'+esc(x)+'</span></li>').join('');
+ $('next').innerHTML=terH+(open.length?open.slice(0,Math.max(1,open.length-(ter.length?1:0))).map(t=>itemHtml(t,false)).join(''):'<li class="alldone">'+say('alldone')+'</li>');
+ if(ter.length)html+='<li class="grp">Termine heute</li>'+ter.map(x=>'<li class="item term"><span class="tico">◷</span><span class="t">'+esc(x)+'</span></li>').join('');
  for(const t of ts){if(t.g!==last){html+='<li class="grp">'+esc(t.g)+'</li>';last=t.g}html+=itemHtml(t,st.done[t.id],1)}
  $('list').innerHTML=html;
  $('capNote').textContent=st.min?'Minimaltag: Du siehst nur dein Minimum. Das reicht heute.':hiddenN?hiddenN+' weitere Aufgabe'+(hiddenN>1?'n':'')+' ausgeblendet, damit es realistisch bleibt (siehe Woche › Gelernt).':'';
@@ -715,6 +728,19 @@ const evAvg=(k,n)=>{const a=[];for(let i=0;i<n;i++){const e=L.ev[ago(i)];if(e&&e
    Studien (Lally 2010) zeigen: Ein einzelner verpasster Tag schadet der Gewohnheit kaum. */
 function missedYesterday(){const k=ago(1);if(k<firstDay()||L.iced[k]||cr.ice>0)return false;const r=DB.days[k];
  return !(r&&(r.off||(r.g!=null?r.g:Object.keys(r.done||{}).length)>0))}
+function planDue(){if(!hasProfile()||L.wp[planKey()])return false;return wd<=2||(wd>=5&&!checkinDue()&&(wd===6||h>=12))}
+function weekPlan(after){const k=planKey(),start=mid(k),prev=L.wp[k]||{};
+ const dl=IV.WEEKDAYS,days=[];for(let i=0;i<7;i++){const d=new Date(start);d.setDate(d.getDate()+i);days.push({k:String(i),l:dl[i]+' '+d.getDate()+'.'+(d.getMonth()+1)+'.',ph:i?'':'z.B. 14:00 Zahnarzt, 18:30 Training'})}
+ IV.flow('Woche planen',[
+  {t:'info',q:'Kurz die neue Woche planen',big:'🗓',h:'2 Minuten. Damit die App weiss, was ansteht, und dich nicht an vollen Tagen überlädt.',btn:'Los'},
+  {id:'mode',t:'choice',q:'Was ist diese Woche?',o:['Schule','Ferien','Prüfungswoche','Arbeit oder Praktikum'],other:1},
+  {id:'ter',t:'form',q:'Welche fixen Termine hast du?',h:'Mit Uhrzeit erinnert dich die App 1 Stunde vorher. Leer lassen, wo nichts ist.',f:days},
+  {id:'must',t:'form',q:'Was musst du diese Woche unbedingt erledigen?',h:'Zum Beispiel Hausaufgaben, Abgaben, Anrufe. Steht jeden Tag in deiner Liste, bis es erledigt ist.',f:['a','b','c','d','e'].map((x,i)=>({k:x,l:(i+1)+'.',ph:i?'':'z.B. Vortrag Geschichte fertig machen'}))},
+  {id:'busy',t:'days',q:'An welchen Tagen bist du richtig voll?',h:'An diesen Tagen zeigt dir die App weniger Aufgaben, damit es realistisch bleibt.'},
+  {id:'note',t:'text',q:'Sonst noch etwas Wichtiges diese Woche?',ph:'z.B. Mittwoch Geburtstag von Mama'},
+  {t:'info',q:'Woche steht!',big:'✓',bigc:'ok',h:a=>{const n=Object.values(a.must||{}).length,t=Object.values(a.ter||{}).length;return (n?n+' Muss-Aufgaben kommen in deine Liste. ':'')+(t?'Deine Termine siehst du jeden Tag auf der Startseite. ':'')+'Jetzt wird gearbeitet.'},btn:'Fertig'}],
+  a=>{L.wp[k]={mode:a.mode||'',ter:a.ter||{},must:Object.values(a.must||{}).filter(Boolean),busy:a.busy||[],note:a.note||'',at:Date.now()};saveL();if(!prev.at){cr.c+=3;save()}rebuild();toast(prev.at?'Wochenplan gespeichert.':'Woche geplant. +3 Credits');if(after)after()},
+  {start:{mode:prev.mode,ter:prev.ter,busy:prev.busy,note:prev.note,must:prev.must?Object.fromEntries(prev.must.map((m,i)=>['abcde'[i],m])):undefined},sub:'Woche ab '+start.toLocaleDateString('de-CH',{day:'numeric',month:'long'})})}
 function checkinKey(){if(wd===6&&h>=12)return monday(now);if(wd===0){const k=monday(new Date(t0-dayMs));return k}return null}
 function checkinDue(){const k=checkinKey();return k&&hasProfile()&&!L.wk[k]?k:null}
 function eveningDue(){return h>=18&&hasProfile()&&!L.ev[TODAY]}
@@ -723,10 +749,11 @@ function renderBanner(){
  const nDone=IV.CH.filter(c=>P.done[c.id]).length;b.classList.remove('alarm');
  if(missedYesterday()&&!st.off&&!Object.keys(st.done).length){t='Gestern verpasst. Nie zweimal!';s='1 Sache, 2 Min.';act='liste';b.classList.add('alarm')}
  else if(checkinDue()){t='Wochen-Check-in';s='3 Minuten · +5 Credits';act='checkin'}
+ else if(planDue()){t='Woche planen';s='Termine, Pflichten, Schule? · 2 Min.';act='plan'}
  else if(nDone<IV.CH.length&&!(eveningDue()&&nDone>=3)){const c=IV.CH.findIndex(c=>!P.done[c.id]);t=nDone?'Interview weitermachen':'Interview starten';s='Kapitel '+(c+1)+' · '+nDone+' von '+IV.CH.length+' fertig';act='interview'}
  else if(eveningDue()){t='Abendfragen';s='2 kurze Fragen, damit ich dich besser kenne';act='evening'}
  b.hidden=!act;b.dataset.act=act;$('bannerT').textContent=t;$('bannerS').textContent=s}
-$('banner').addEventListener('click',()=>{const a=$('banner').dataset.act;if(a==='liste'){if(!st.min&&Object.keys(L.minis).length){st.min=true;save();update()}go('liste')}else if(a==='checkin')checkin();else if(a==='evening')evening();else IV.hub()});
+$('banner').addEventListener('click',()=>{const a=$('banner').dataset.act;if(a==='plan')weekPlan();else if(a==='liste'){if(!st.min&&Object.keys(L.minis).length){st.min=true;save();update()}go('liste')}else if(a==='checkin')checkin();else if(a==='evening')evening();else IV.hub()});
 
 /* ---------- Gelernt: was die App aus deinen Daten weiss ---------- */
 function insights(){
@@ -918,7 +945,7 @@ function checkin(){
   if(a.best&&!L.jar.some(j=>j.t===a.best))L.jar.push({t:a.best,at:Date.now()});
   cr.c+=5;saveP();saveL();save();rebuild();
   if(a.changeWhat||(a.changed&&a.changed.some(x=>x!=='Nein, alles gleich'))){toast('Jetzt kannst du deine Ziele anpassen.');IV.openChapter(2,1)}
-  else toast('Neue Woche, neue Chance. Du schaffst das!')},
+  else{toast('Neue Woche, neue Chance. Jetzt kurz planen.');setTimeout(()=>weekPlan(),400)}},
   {sub:'Woche ab '+start.toLocaleDateString('de-CH',{day:'numeric',month:'long'}),onClose:()=>{if(lockedSunday())setTimeout(()=>{toast('Erst der Check-in, dann geht’s weiter. Sind nur 3 Minuten.');checkin()},300)}})}
 function lockedSunday(){const a=A();if(!a.lock||!a.lock.startsWith('Ja')||wd!==6)return false;const [hh,mm]=(a.planTime||'18:00').split(':').map(Number);
  return now.getHours()*60+now.getMinutes()>=hh*60+mm&&!!checkinDue()}
@@ -978,6 +1005,7 @@ function openMe(){$('meInfo').textContent=user?'Angemeldet als '+user.email+'. D
  $('meOut').textContent=user?'Abmelden':'Anmelden';$('meSync').hidden=!user;$('me').hidden=false}
 $('meIv').addEventListener('click',()=>{$('me').hidden=true;IV.hub()});
 $('meCheck').addEventListener('click',()=>{$('me').hidden=true;if(!hasProfile()){toast('Mach zuerst das Interview, dann lohnt sich der Check-in.');IV.hub();return}checkin()});
+$('mePlan').addEventListener('click',()=>{$('me').hidden=true;weekPlan()});
 $('meClose').addEventListener('click',()=>{$('me').hidden=true});
 $('meSync').addEventListener('click',async()=>{await pull();toast('Synchronisiert.')});
 $('meOut').addEventListener('click',async()=>{$('me').hidden=true;
