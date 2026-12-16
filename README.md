@@ -4,6 +4,7 @@ Persönliche App für Ziele, Tagesliste, Punkte, Streak und Manifestations-Sätz
 Läuft als Home-Bildschirm-App (PWA) auf iPhone und PC.
 
 - `index.html` – die App
+- `interview.js` – Interview (8 Kapitel), Abendfragen und Wochen-Check-in, eine Frage pro Bildschirm
 - `manifest.webmanifest` – Name und Symbol für den Home-Bildschirm
 - `sw.js` – speichert die App auf dem Gerät, damit sie auch offline startet
 - `vendor/supabase.js` – Supabase-Bibliothek (Version 2.119.2) für Login und Sync
