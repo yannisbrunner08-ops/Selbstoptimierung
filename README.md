@@ -11,3 +11,14 @@ Läuft als Home-Bildschirm-App (PWA) auf iPhone und PC.
 - `supabase/setup.sql` – legt die Tabelle für die Daten an (einmal im SQL Editor ausführen)
 - `supabase/functions/push/index.ts` – Supabase-Funktion «push»: schickt Satz-Mitteilungen, Überraschungen und den strengen Antreiber
 - `supabase/push-setup.sql` – Tabellen und 15-Minuten-Wecker für die Mitteilungen (einmal im SQL Editor ausführen, nach der Funktion)
+
+## Wissen aus Büchern und Forschung (Dezember 2026)
+- **Hauptziel mit Preis** (Think and Grow Rich): ein Ziel, Datum, was du dafür gibst. Kommt jeden Morgen als erste Mitteilung.
+- **Wenn-dann-Plan pro Aufgabe** (Gollwitzer, Atomic Habits): Tippe auf eine Aufgabe. Mit Uhrzeit erinnert dich der Server genau dann.
+- **2-Minuten-Version** (Atomic Habits): erscheint am Minimaltag statt der ganzen Aufgabe.
+- **Nie zweimal verpassen** (Atomic Habits, Lally 2010): Warnung auf der Startseite und Mitteilung um 10:30.
+- **Fokus-Block** (Deep Work) mit **40%-Regel** (Can't Hurt Me), gekoppelt an die Belastung.
+- **Erfolgsglas** (Can't Hurt Me): erscheint in Mitteilungen, wenn du hinten bist.
+- **Ehrlicher Spiegel** (Can't Hurt Me) im Sonntags-Check-in.
+- **Kontrast-Mitteilung** (Oettingen, Huberman): kurz das Scheitern vorstellen, dann handeln.
+- **Zufalls-Bonus** und **Identitäts-Stimmen** beim Abhaken (Huberman, Atomic Habits).

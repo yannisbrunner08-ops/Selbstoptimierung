@@ -57,7 +57,7 @@ function shuffle<T>(a: T[], r: () => number) {
 }
 
 /* ---------- Was ist heute wann fällig? ---------- */
-export type Ev = { id: string; at: number; kind: "fix" | "extra" | "check"; i: number };
+export type Ev = { id: string; at: number; kind: "fix" | "extra" | "check" | "plan" | "twice"; i: number; task?: string };
 export function dayPlan(cfg: typeof DEF, date: string, wd: number, uid: string): Ev[] {
   const we = wd >= 5;
   const ws = toMin(cfg.weStart || DEF.weStart);
@@ -114,9 +114,40 @@ export function context(data: any, date: string) {
     list = k ? days[k].list.filter((t: Task) => !String(t.id).startsWith("u")) : [];
   }
   const done = today?.done || {};
-  return { A, goals, sent, fav, week, grat, list, done, off: !!today?.off, name: trim(A.name) };
+  // Hauptziel (Think and Grow Rich): Ziel, Datum, Preis
+  const ch = P.chief || null;
+  const chief = ch ? (goals.find((g: any) => g.title === ch.t) || (P.goals || [])[ch.gi] || null) : null;
+  // Erfolgsglas (Can't Hurt Me) und Pläne/2-Minuten-Versionen (Atomic Habits)
+  const jar: string[] = (L.jar || []).map((j: any) => trim(j.t)).filter(Boolean);
+  if (A.proud && !jar.includes(trim(A.proud))) jar.unshift(trim(A.proud));
+  const plans: Record<string, string> = L.plans || {};
+  const minis: Record<string, string> = L.minis || {};
+  // Nie zweimal verpassen: War gestern ein Tag mit null Punkten?
+  const y = new Date(Date.parse(date + "T12:00:00Z") - 864e5).toISOString().slice(0, 10);
+  const first = Object.keys(days).sort()[0] || date;
+  const yd = days[y];
+  const missed = y >= first && !(L.iced || {})[y] && !(yd && (yd.off || (yd.g != null ? yd.g : Object.keys(yd.done || {}).length) > 0));
+  return { A, goals, sent, fav, week, grat, list, done, off: !!today?.off, name: trim(A.name),
+    chief: chief && chief.title ? chief : null, price: trim(ch?.price), jar, plans, minis, missed };
 }
 type Ctx = ReturnType<typeof context>;
+
+/** Uhrzeit aus einem Wenn-dann-Plan lesen: «16:00», «16.30», «16 Uhr» */
+export function planTime(s: string): number | null {
+  const m = String(s || "").match(/\b([01]?\d|2[0-3])(?:[:.]([0-5]\d)|\s*uhr)/i);
+  if (!m) return null;
+  return +m[1] * 60 + (m[2] ? +m[2] : 0);
+}
+function chiefLine(c: Ctx, date: string) {
+  const g: any = c.chief;
+  if (!g) return null;
+  const n = g.date ? daysLeft(g.date, date) : null;
+  const pr = c.price ? ` Dafür gebe ich: ${c.price}.` : "";
+  return {
+    title: n != null && n >= 0 ? `Hauptziel · noch ${n} ${n === 1 ? "Tag" : "Tage"}` : "Dein Hauptziel",
+    body: `${S}, dass ich ${trim(g.title)} geschafft habe.${pr} Lies es laut.`,
+  };
+}
 
 const daysLeft = (iso: string, date: string) =>
   Math.round((Date.parse(iso + "T00:00:00Z") - Date.parse(date + "T00:00:00Z")) / 864e5);
@@ -156,6 +187,10 @@ const FIX_TITLE = ["Guten Morgen", "Dein Satz", "Dein Satz", "Dein Satz", "Dein 
 export function fixMsg(c: Ctx, i: number, n: number, date: string, uid: string, used: Set<string>): Msg {
   const r = rng(uid + date + "f" + i);
   const last = i === n - 1 && n > 1;
+  // Think and Grow Rich: Hauptziel morgens und abends laut lesen
+  const ch = chiefLine(c, date);
+  if (ch && i === 0) return { title: c.name ? `Guten Morgen, ${c.name} · ${ch.title}` : ch.title, body: ch.body };
+  if (ch && last && r() < 0.5) return { title: "Vor dem Schlafen", body: ch.body.replace("Lies es laut.", "Lies es laut, mit Gefühl, und dann ab ins Bett.") };
   if (last && (c.grat.length || r() < 0.5)) return gratitude(c, r);
   const want = FIX_WANT[Math.min(i, FIX_WANT.length - 2)] || "ich";
   return { title: i === 0 ? (c.name ? `Guten Morgen, ${c.name}` : FIX_TITLE[0]) : last ? FIX_TITLE[5] : FIX_TITLE[1], body: sentenceFor(c, want, used, r) };
@@ -163,7 +198,23 @@ export function fixMsg(c: Ctx, i: number, n: number, date: string, uid: string, 
 
 export function extraMsg(c: Ctx, i: number, date: string, uid: string, used: Set<string>): Msg {
   const r = rng(uid + date + "x" + i);
-  const kind = pick(["satz", "ziel", "dank", "satz", "ziel"], r);
+  const kind = pick(["satz", "ziel", "dank", "kontrast", "glas", "satz"], r);
+  if (kind === "kontrast") {
+    // Mental Contrasting (Oettingen) / Huberman: kurz das Scheitern vorstellen, dann der nächste Schritt
+    const gs = c.chief ? [c.chief] : c.goals;
+    if (gs.length) {
+      const g: any = pick(gs, r);
+      const fail = trim(g.fail);
+      const open = c.list.filter((t) => !c.done[t.id]);
+      const nxt = open.length ? ` Also: «${trim(open[0].t)}». Jetzt.` : " Was ist dein nächster Schritt?";
+      return { title: "30 Sekunden ehrlich", body: fail
+        ? `Stell dir vor, du schaffst ${gname(g)} nicht. ${fail}. Willst du das? Nein.${nxt}`
+        : `Stell dir vor, der Tag ist da und du hast ${gname(g)} nicht geschafft. Wie fühlt sich das an?${nxt}` };
+    }
+  }
+  if (kind === "glas" && c.jar.length) {
+    return { title: "Aus deinem Erfolgsglas", body: `Du hast schon «${pick(c.jar, r)}» geschafft. Du kannst harte Dinge. Beweis es heute wieder.` };
+  }
   if (kind === "ziel") {
     const m = countdown(c, date, r);
     if (m) return m;
@@ -218,7 +269,27 @@ export function checkMsg(c: Ctx, at: number, date: string, uid: string, isLast: 
       `Was ist los? ${d} von ${n}. Du willst ${g} schaffen, also steh auf und mach ${t1}. Jetzt, nicht später.`,
       `Schluss mit Aufschieben. ${t1}. Leg los, bevor du es dir ausredest.`,
     ], r);
-  return { title: d === 0 ? "Antreiber: Null erledigt" : `Antreiber: erst ${d} von ${n}`, body, tag: "check" };
+  // Erfolgsglas: Erinnerung, dass du Hartes schon geschafft hast (Can't Hurt Me)
+  const jar = c.jar.length && r() < 0.4 ? ` Du hast schon «${pick(c.jar, r)}» geschafft. Das hier auch.` : "";
+  const twice = c.missed && d === 0 ? " Gestern schon verpasst. Zweimal hintereinander gibt es nicht." : "";
+  return { title: d === 0 ? (c.missed ? "Antreiber: Nie zweimal!" : "Antreiber: Null erledigt") : `Antreiber: erst ${d} von ${n}`, body: body + twice + jar, tag: "check" };
+}
+
+/** Wenn-dann-Plan: genau zur geplanten Zeit erinnern (Gollwitzer) */
+export function planMsg(c: Ctx, task: string): Msg | null {
+  if (c.off || c.done[task]) return null;
+  const t = c.list.find((x) => x.id === task);
+  if (!t) return null;
+  return { title: "Dein Plan: jetzt", body: `Wenn ${lc(trim(c.plans[task]))}, dann «${trim(t.t)}». Es ist so weit. Kein Nachdenken, einfach anfangen.`, tag: "plan" };
+}
+
+/** Nie zweimal verpassen (Atomic Habits): morgens, wenn gestern null war */
+export function twiceMsg(c: Ctx): Msg | null {
+  if (c.off || !c.missed || !c.list.length) return null;
+  if (c.list.some((t) => c.done[t.id])) return null;
+  const t = c.list.find((x) => c.minis[x.id]) || c.list[0];
+  const small = c.minis[t.id] ? trim(c.minis[t.id]) : trim(t.t);
+  return { title: "Nie zweimal verpassen", body: `Gestern war null. Einmal ist ein Ausrutscher, zweimal ist der Anfang einer schlechten Gewohnheit. Mach jetzt nur das: «${small}». 2 Minuten.`, tag: "twice" };
 }
 
 /** Alle Mitteilungen eines Tages (für Tests und für den Lauf) */
@@ -227,6 +298,15 @@ export function messagesFor(data: any, uid: string, now: Date) {
   const L = local(now, cfg.tz || DEF.tz);
   const c = context(data, L.date);
   const ev = dayPlan(cfg, L.date, L.wd, uid);
+  if (cfg.strict !== false) {
+    // Plan-Erinnerungen zur Uhrzeit aus dem Wenn-dann-Plan
+    for (const t of c.list) {
+      const at = c.plans[t.id] ? planTime(c.plans[t.id]) : null;
+      if (at != null) ev.push({ id: "p" + t.id + "@" + at, at, kind: "plan", i: 0, task: t.id });
+    }
+    if (c.missed) ev.push({ id: "m0", at: Math.max(L.wd >= 5 ? toMin(cfg.weStart || DEF.weStart) + 60 : 0, 10 * 60 + 30), kind: "twice", i: 0 });
+    ev.sort((a, b) => a.at - b.at);
+  }
   const used = new Set<string>();
   const nFix = ev.filter((e) => e.kind === "fix").length;
   const lastCheck = Math.max(...ev.filter((e) => e.kind === "check").map((e) => e.at));
@@ -236,6 +316,8 @@ export function messagesFor(data: any, uid: string, now: Date) {
       ...e,
       msg: e.kind === "fix" ? fixMsg(c, e.i, nFix, L.date, uid, used)
         : e.kind === "extra" ? extraMsg(c, e.i, L.date, uid, used)
+        : e.kind === "plan" ? planMsg(c, e.task!)
+        : e.kind === "twice" ? twiceMsg(c)
         : checkMsg(c, e.at, L.date, uid, e.at === lastCheck, e.i),
     })),
   };
