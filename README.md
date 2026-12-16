@@ -22,3 +22,5 @@ Läuft als Home-Bildschirm-App (PWA) auf iPhone und PC.
 - **Ehrlicher Spiegel** (Can't Hurt Me) im Sonntags-Check-in.
 - **Kontrast-Mitteilung** (Oettingen, Huberman): kurz das Scheitern vorstellen, dann handeln.
 - **Zufalls-Bonus** und **Identitäts-Stimmen** beim Abhaken (Huberman, Atomic Habits).
+- **Morgen-Start** (Huberman, Think and Grow Rich): Hauptziel laut lesen, Motivation prüfen, Erfolg oder Scheitern vorstellen, **Nr. 1 des Tages** (+3 Bonus).
+- **Du-Zuspruch** in Mitteilungen (Dolcos & Albarracín 2014), **frischer Start** am Montag und Monatsanfang (Dai, Milkman & Riis 2014), **Bettzeit-Mitteilung** 30 Min. vorher (Schlaf und Lernen), **Lern-Tipps** im Fokus-Block (Dunlosky; Ward 2017 zum Handy).
