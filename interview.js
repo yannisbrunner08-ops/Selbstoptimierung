@@ -152,6 +152,7 @@ function gen(P){
   const fw=trimDot(G.feel).split(/\s*(?:,|\bund\b)\s*/).filter(Boolean),f=fw.length>1?fw.slice(0,-1).join(', ')+' und '+fw[fw.length-1]:fw[0];
   out.push(S+'ich '+trimDot(G.title)+' geschafft habe'+(f?' und mich '+f+' fühle':'')+'.');
   if(G.step)out.push(S+'ich jeden Tag für '+g(G,'short',G.title)+' dranbleibe: '+lc(G.step)+'.');
+  if(G.step)out.push(S+'ich ein Mensch bin, der jeden Tag liefert: '+lc(G.step)+'. Jedes Mal ist ein Beweis.');
   if(G.measure)out.push(S+'ich bei '+g(G,'short',G.title)+' mein Ziel erreiche: '+trimDot(G.measure)+'.');
   if(G.ifthen&&G.ifthen.w&&G.ifthen.d)out.push('Ich bin froh und dankbar, dass ich weiss: Wenn '+lc(G.ifthen.w)+', dann '+lc(G.ifthen.d)+'.');
  });

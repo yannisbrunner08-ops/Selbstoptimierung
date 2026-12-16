@@ -57,7 +57,7 @@ function shuffle<T>(a: T[], r: () => number) {
 }
 
 /* ---------- Was ist heute wann fällig? ---------- */
-export type Ev = { id: string; at: number; kind: "fix" | "extra" | "check" | "plan" | "twice" | "term"; i: number; task?: string };
+export type Ev = { id: string; at: number; kind: "fix" | "extra" | "check" | "plan" | "twice" | "term" | "bed"; i: number; task?: string };
 export function dayPlan(cfg: typeof DEF, date: string, wd: number, uid: string): Ev[] {
   const we = wd >= 5;
   const ws = toMin(cfg.weStart || DEF.weStart);
@@ -134,7 +134,8 @@ export function context(data: any, date: string) {
   const terms: string[] = wp.ter && wp.ter[wdx] ? String(wp.ter[wdx]).split(/\s*[;,\n]\s*(?=\d|[A-ZÄÖÜ])/).filter(Boolean) : [];
   return { A, goals, sent, fav, week, grat, list, done, off: !!today?.off, name: trim(A.name),
     chief: chief && chief.title ? chief : null, price: trim(ch?.price), jar, plans, minis, missed,
-    mode: String(wp.mode || ""), busy: Array.isArray(wp.busy) && wp.busy.includes(wdx), terms };
+    mode: String(wp.mode || ""), busy: Array.isArray(wp.busy) && wp.busy.includes(wdx), terms,
+    one: String(today?.one || ""), wdx };
 }
 type Ctx = ReturnType<typeof context>;
 
@@ -190,16 +191,34 @@ function gratitude(c: Ctx, r: () => number): Msg {
 const FIX_WANT = ["ziel", "ziel", "ich", "wenn", "ziel", "dank"];
 const FIX_TITLE = ["Guten Morgen", "Dein Satz", "Dein Satz", "Dein Satz", "Dein Satz", "Zum Abend"];
 
+/** Neue Woche oder neuer Monat = frischer Start (Fresh-Start-Effekt, Dai, Milkman & Riis 2014) */
+function freshStart(c: Ctx, date: string) {
+  if (date.endsWith("-01")) return "Neuer Monat, frischer Start";
+  if (c.wdx === 0) return "Neue Woche, frischer Start";
+  return null;
+}
+function morningTitle(c: Ctx, date: string) {
+  const f = freshStart(c, date);
+  return f ? (c.name ? `${f}, ${c.name}` : f) : c.name ? `Guten Morgen, ${c.name}` : FIX_TITLE[0];
+}
+
 export function fixMsg(c: Ctx, i: number, n: number, date: string, uid: string, used: Set<string>): Msg {
   const r = rng(uid + date + "f" + i);
   const last = i === n - 1 && n > 1;
   // Think and Grow Rich: Hauptziel morgens und abends laut lesen
   const ch = chiefLine(c, date);
-  if (ch && i === 0) return { title: c.name ? `Guten Morgen, ${c.name} · ${ch.title}` : ch.title, body: ch.body };
+  if (ch && i === 0) {
+    const f = freshStart(c, date);
+    return { title: f ? `${f} · ${ch.title}` : c.name ? `Guten Morgen, ${c.name} · ${ch.title}` : ch.title, body: ch.body };
+  }
   if (ch && last && r() < 0.5) return { title: "Vor dem Schlafen", body: ch.body.replace("Lies es laut.", "Lies es laut, mit Gefühl, und dann ab ins Bett.") };
   if (last && (c.grat.length || r() < 0.5)) return gratitude(c, r);
   const want = FIX_WANT[Math.min(i, FIX_WANT.length - 2)] || "ich";
-  return { title: i === 0 ? (c.name ? `Guten Morgen, ${c.name}` : FIX_TITLE[0]) : last ? FIX_TITLE[5] : FIX_TITLE[1], body: sentenceFor(c, want, used, r) };
+  // Selbstgespräch in der Du-Form wirkt stärker als «ich» (Dolcos & Albarracín 2014)
+  const DU = c.name ? [`Du schaffst das, ${c.name}.`, `${c.name}, du bist dran. Bleib dran.`, `Du weisst, was zu tun ist, ${c.name}.`, `Zeig heute, wer du bist, ${c.name}.`]
+    : ["Du schaffst das.", "Du bist dran. Bleib dran.", "Du weisst, was zu tun ist.", "Zeig heute, wer du bist."];
+  const du = r() < 0.6 ? " " + DU[(i + Math.floor(r() * 2)) % DU.length] : "";
+  return { title: i === 0 ? morningTitle(c, date) : last ? FIX_TITLE[5] : FIX_TITLE[1], body: sentenceFor(c, want, used, r) + du };
 }
 
 export function extraMsg(c: Ctx, i: number, date: string, uid: string, used: Set<string>): Msg {
@@ -239,9 +258,10 @@ export function checkMsg(c: Ctx, at: number, date: string, uid: string, isLast: 
   const n = c.list.length;
   const d = c.list.filter((t) => c.done[t.id]).length;
   const open = c.list.filter((t) => !c.done[t.id]).sort((a, b) =>
+    (b.id === c.one ? 1 : 0) - (a.id === c.one ? 1 : 0) ||
     (b.g === "Ziele" ? 1 : 0) - (a.g === "Ziele" ? 1 : 0) || (b.p || 0) - (a.p || 0));
-  // jede Kontrolle nimmt eine andere offene Aufgabe dran (Ziele zuerst)
-  if (isLast) k = 0;
+  // jede Kontrolle nimmt eine andere offene Aufgabe dran (Ziele zuerst), die Nr. 1 des Tages immer zuerst
+  if (isLast || (c.one && open[0]?.id === c.one)) k = 0;
   const q = (t?: Task) => (t ? "«" + trim(t.t) + "»" : "");
   const t1 = q(open[k % open.length]), t2 = open.length > 1 ? q(open[(k + 1) % open.length]) : "";
   const time = hhmm(at);
@@ -301,6 +321,25 @@ export function termMsg(c: Ctx, i: number): Msg | null {
   return { title: `In 1 Stunde: ${what}`, body: `Um ${at != null ? hhmm(at) : ""} Uhr: ${what}. Plan deine Aufgaben drumherum. Was erledigst du vorher noch?`, tag: "term" };
 }
 
+/** Bettzeit aus dem Interview: Vor einem Schultag die Schul-Bettzeit, sonst die vom Wochenende */
+export function bedTime(c: Ctx): number | null {
+  const b = c.A.bed || {};
+  const school = c.wdx <= 3 || c.wdx === 6; // So bis Do: morgen ist Schule
+  const t = school && !/ferien/i.test(c.mode) ? b.school : (b.we || b.school);
+  if (!t) return null;
+  const m = toMin(t);
+  return isNaN(m) ? null : m;
+}
+/** 30 Minuten vor dem Schlafen: Handy weg. Schlaf festigt, was du gelernt hast. */
+export function bedMsg(c: Ctx, r: () => number): Msg {
+  const g = c.chief ? gname(c.chief) : c.goals.length ? gname(pick(c.goals, r)) : null;
+  return { title: "In 30 Minuten ins Bett", body: pick([
+    `Handy weg, Licht runter. Im Schlaf speichert dein Kopf, was du heute gelernt hast.${g ? ` Das bringt dich näher an ${g}.` : ""}`,
+    `Bildschirm aus. Wer genug schläft, lernt und trainiert morgen besser. Morgen wird stark.`,
+    `Zeit runterzufahren. Lies noch einmal dein Hauptziel und dann ab ins Bett.`,
+  ], r), tag: "bed" };
+}
+
 /** Nie zweimal verpassen (Atomic Habits): morgens, wenn gestern null war */
 export function twiceMsg(c: Ctx): Msg | null {
   if (c.off || !c.missed || !c.list.length) return null;
@@ -326,6 +365,8 @@ export function messagesFor(data: any, uid: string, now: Date) {
       const at = planTime(t);
       if (at != null && at - 60 >= 6 * 60) ev.push({ id: "t" + i + "@" + at, at: at - 60, kind: "term", i });
     });
+    const bt = bedTime(c);
+    if (bt != null && bt - 30 > 18 * 60) ev.push({ id: "b@" + bt, at: bt - 30, kind: "bed", i: 0 });
     if (c.missed) ev.push({ id: "m0", at: Math.max(L.wd >= 5 ? toMin(cfg.weStart || DEF.weStart) + 60 : 0, 10 * 60 + 30), kind: "twice", i: 0 });
     ev.sort((a, b) => a.at - b.at);
   }
@@ -341,6 +382,7 @@ export function messagesFor(data: any, uid: string, now: Date) {
         : e.kind === "plan" ? planMsg(c, e.task!)
         : e.kind === "twice" ? twiceMsg(c)
         : e.kind === "term" ? termMsg(c, e.i)
+        : e.kind === "bed" ? bedMsg(c, rng(uid + L.date + "b"))
         : checkMsg(c, e.at, L.date, uid, e.at === lastCheck, e.i),
     })),
   };

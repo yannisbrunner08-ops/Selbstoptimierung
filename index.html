@@ -394,6 +394,7 @@ textarea.ivin1{resize:vertical;min-height:120px;line-height:1.4}
       <button class="btn pri wide" id="meIv">Interview und Profil</button>
       <button class="btn wide" id="meNotify">Mitteilungen</button>
       <button class="btn wide" id="meCheck">Wochen-Check-in machen</button>
+      <button class="btn wide" id="meAm">Morgen-Start (Nr. 1 des Tages)</button>
       <button class="btn wide" id="mePlan">Woche planen (Termine, Pflichten)</button>
       <button class="btn wide" id="meSync">Jetzt synchronisieren</button>
       <button class="btn wide" id="meOut">Abmelden</button>
@@ -487,7 +488,7 @@ let DB=store.get('selbst-data',null)||{days:{},credits:{c:14,ice:0,u:0}};
 {const old=store.get('fokus-'+TODAY,null);if(old&&!DB.days[TODAY])DB.days[TODAY]=Object.assign({u:Date.now()},old)}
 function ensure(){
  const p=DB.profile=DB.profile||{};p.a=p.a||{};p.goals=p.goals||[];p.pos=p.pos||{};p.done=p.done||{};p.sentences=p.sentences||[];p.u=p.u||0;
- const l=DB.learn=DB.learn||{};l.ev=l.ev||{};l.wk=l.wk||{};l.votes=l.votes||{};l.iced=l.iced||{};l.edits=l.edits||{};l.plans=l.plans||{};l.minis=l.minis||{};l.jar=l.jar||[];l.wp=l.wp||{};l.u=l.u||0;
+ const l=DB.learn=DB.learn||{};l.ev=l.ev||{};l.wk=l.wk||{};l.votes=l.votes||{};l.iced=l.iced||{};l.edits=l.edits||{};l.plans=l.plans||{};l.minis=l.minis||{};l.jar=l.jar||[];l.wp=l.wp||{};l.am=l.am||{};l.u=l.u||0;
  DB.notify=DB.notify||{u:0}}
 ensure();
 const day=()=>DB.days[TODAY]||(DB.days[TODAY]={done:{},extra:[],off:false,u:0});
@@ -553,7 +554,7 @@ function tasks(){
  /* Minimaltag: dein Minimum plus jede Aufgabe mit 2-Minuten-Version (Atomic Habits) */
  if(st.min&&(min.length||Object.keys(L.minis).length))b=b.filter(t=>min.includes(t.id)||L.minis[t.id]||st.done[t.id]).map(t=>L.minis[t.id]&&!st.done[t.id]?Object.assign({},t,{t:L.minis[t.id],full:t.t,mini:1,p:1}):t);
  else{const c=capInfo().cap;
-  if(c&&b.length>c){const rank=t=>st.done[t.id]?0:min.includes(t.id)?1:t.g==='Muss diese Woche'?1:t.g==='Ziele'?2:t.g==='Wochenskill'?3:t.g==='Sport'?4:5;
+  if(c&&b.length>c){const rank=t=>st.done[t.id]?0:t.id===st.one?1:min.includes(t.id)?1:t.g==='Muss diese Woche'?1:t.g==='Ziele'?2:t.g==='Wochenskill'?3:t.g==='Sport'?4:5;
    const keep=new Set(b.map((t,i)=>[rank(t),i,t]).sort((x,y)=>x[0]-y[0]||x[1]-y[1]).slice(0,c).map(x=>x[2].id));
    hiddenN=b.length-c;b=b.filter(t=>keep.has(t.id))}}
  return b.concat(st.extra.map(t=>st.min&&L.minis[t.id]&&!st.done[t.id]?Object.assign({},t,{t:L.minis[t.id],full:t.t,mini:1,p:1}):t))}
@@ -641,12 +642,13 @@ function chiefFlow(){const G=myGoals();if(!G.length){toast('Trag zuerst deine Zi
 /* ---------- Tagesliste ---------- */
 const check='<svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 /* Unter jeder Aufgabe: dein Wenn-dann-Plan (Gollwitzer, Atomic Habits) */
-const subLine=(t,full)=>t.mini?'<small>2-Min-Version von: '+esc(t.full)+'</small>':L.plans[t.id]?'<small>Wenn '+esc(L.plans[t.id])+'</small>':full?'<small class="nop">+ Wann und wo?</small>':'';
+const subLine=(t,full)=>t.id===st.one&&!st.done[t.id]?'<small>★ Nr. 1 heute · zuerst erledigen</small>':t.mini?'<small>2-Min-Version von: '+esc(t.full)+'</small>':L.plans[t.id]?'<small>Wenn '+esc(L.plans[t.id])+'</small>':full?'<small class="nop">+ Wann und wo?</small>':'';
 const itemHtml=(t,d,full)=>'<li class="item'+(d?' done':'')+'"><button class="ck" data-id="'+esc(t.id)+'" aria-label="'+esc(t.t)+' abhaken" aria-pressed="'+(d?'true':'false')+'">'+check+'</button><span class="t" data-edit="'+esc(t.id)+'" role="button" tabindex="0">'+esc(t.t)+subLine(t,full)+'</span><span class="pts">'+t.p+' P</span>'+(t.own?'<button class="del" data-del="'+esc(t.id)+'" aria-label="Löschen">×</button>':'')+'</li>';
 function renderList(ts){
  let last='',html='';
  const bh=bestHours(),hr=now.getHours()+now.getMinutes()/60;
  const open=ts.filter(t=>!st.done[t.id]).map((t,i)=>[t,i,bh[t.id]]).sort((x,y)=>{
+  if(x[0].id===st.one)return -1;if(y[0].id===st.one)return 1;
   const dx=x[2]==null?99:Math.abs(x[2]-hr),dy=y[2]==null?99:Math.abs(y[2]-hr);return dx-dy||x[1]-y[1]}).slice(0,$('banner').hidden?3:2).map(x=>x[0]);
  const ter=termHeute(),terH=ter.slice(0,$('banner').hidden?2:1).map(x=>'<li class="item term"><span class="tico">◷</span><span class="t">'+esc(x)+'</span></li>').join('');
  $('next').innerHTML=terH+(open.length?open.slice(0,Math.max(1,open.length-(ter.length?1:0))).map(t=>itemHtml(t,false)).join(''):'<li class="alldone">'+say('alldone')+'</li>');
@@ -668,7 +670,7 @@ $('list').addEventListener('keydown',onKey);$('next').addEventListener('keydown'
 const totalVotes=()=>Object.values(DB.days).reduce((s,d)=>s+Object.keys(d.done||{}).length,0);
 function toggleTask(id){const first=!Object.keys(st.done).length;const t=tasks().find(x=>x.id===id);if(!t)return false;
  if(st.done[id]){delete st.done[id];cr.c=Math.max(0,cr.c-t.p)}
- else{st.done[id]=Date.now();cr.c+=t.p;const v=totalVotes(),w=A().words?[A().words.a,A().words.b,A().words.c].filter(Boolean):[];
+ else{st.done[id]=Date.now();cr.c+=t.p;if(id===st.one){cr.c+=3;setTimeout(()=>toast('Nr. 1 erledigt! +3 Bonus-Credits. Der wichtigste Teil des Tages ist geschafft.'),50)}const v=totalVotes(),w=A().words?[A().words.a,A().words.b,A().words.c].filter(Boolean):[];
   if(first)toast(missedYesterday(true)?'Nie zweimal verpasst. Genau so! Streak gerettet.':say('streak'));
   else if(Math.random()<.12){cr.c+=2;toast('Zufalls-Bonus! +2 Credits.')}
   else if(v%5===0)toast('Stimme Nr. '+v+' für den Menschen, der du wirst'+(w.length?': '+w[v%w.length]:'')+'.')}
@@ -728,6 +730,20 @@ const evAvg=(k,n)=>{const a=[];for(let i=0;i<n;i++){const e=L.ev[ago(i)];if(e&&e
    Studien (Lally 2010) zeigen: Ein einzelner verpasster Tag schadet der Gewohnheit kaum. */
 function missedYesterday(){const k=ago(1);if(k<firstDay()||L.iced[k]||cr.ice>0)return false;const r=DB.days[k];
  return !(r&&(r.off||(r.g!=null?r.g:Object.keys(r.done||{}).length)>0))}
+/* ---------- Morgen-Start: 60 Sekunden, bevor der Tag dich übernimmt ----------
+   Hauptziel laut lesen (Think and Grow Rich), Motivation prüfen und je nachdem Erfolg oder Scheitern
+   kurz vorstellen (Huberman, Oettingen), eine einzige Nr. 1 festlegen (Huberman: ein Hauptfokus). */
+function amDue(){return hasProfile()&&h>=4&&h<12&&!L.am[TODAY]&&!st.off}
+function morning(){const cg=chiefGoal()||myGoals()[0],ts=tasks().filter(t=>!st.done[t.id]);
+ const list=[];
+ if(cg)list.push({t:'info',q:'Lies das laut vor',big:'★',html:'<p class="ivh" style="font-size:19px;color:var(--ink);font-weight:700">«'+esc(chiefGoal()?chiefText(cg,P.chief.price):'Ich bin froh und dankbar, dass ich '+cg.title+' geschafft habe.')+'»</p>',h:'Laut, mit Gefühl, als ob es schon passiert ist.',btn:'Gelesen'});
+ list.push({id:'mot',t:'scale',q:'Wie motiviert bist du gerade?',lo:'gar nicht',hi:'voll'});
+ if(cg)list.push({t:'info',q:a=>a.mot!=null&&a.mot<=5?'30 Sekunden ehrlich':'Stell es dir vor',
+  h:a=>a.mot!=null&&a.mot<=5?'Schliess die Augen. Der Tag von «'+(cg.short||cg.title)+'» ist da und du hast es nicht geschafft. '+(cg.fail?'Du hast selbst gesagt: «'+cg.fail+'». ':'')+'Wie fühlt sich das an? Genau das verhinderst du heute.'
+   :'Schliess die Augen. Du hast «'+(cg.short||cg.title)+'» geschafft'+(cg.feel?' und fühlst dich '+cg.feel:'')+'. Spür das 30 Sekunden lang. Dann los.',btn:'Bereit'});
+ if(ts.length)list.push({id:'one',t:'choice',q:'Was ist heute deine Nr. 1?',h:'Die eine Aufgabe, die den Tag zum Erfolg macht, auch wenn sonst nichts klappt. Mach sie zuerst. Erledigt gibt es +3 Bonus-Credits.',o:ts.map(t=>({v:t.id,l:t.t}))});
+ list.push({t:'info',q:'Los geht’s.',big:'✓',bigc:'ok',h:a=>{const t=ts.find(x=>x.id===a.one);return t?'Deine Nr. 1: «'+t.t+'». '+(L.plans[t.id]?'Plan: Wenn '+L.plans[t.id]+'.':'Am besten jetzt gleich oder als ersten Fokus-Block.'):'Hab einen starken Tag.'},btn:'Starten'});
+ IV.flow('Morgen-Start',list,a=>{L.am[TODAY]={mot:a.mot,one:a.one||null,at:Date.now()};if(a.one)st.one=a.one;saveL();save();update();toast(a.one?'Nr. 1 steht. Fang damit an.':'Guten Start!')},{sub:now.toLocaleDateString('de-CH',{weekday:'long',day:'numeric',month:'long'})})}
 function planDue(){if(!hasProfile()||L.wp[planKey()])return false;return wd<=2||(wd>=5&&!checkinDue()&&(wd===6||h>=12))}
 function weekPlan(after){const k=planKey(),start=mid(k),prev=L.wp[k]||{};
  const dl=IV.WEEKDAYS,days=[];for(let i=0;i<7;i++){const d=new Date(start);d.setDate(d.getDate()+i);days.push({k:String(i),l:dl[i]+' '+d.getDate()+'.'+(d.getMonth()+1)+'.',ph:i?'':'z.B. 14:00 Zahnarzt, 18:30 Training'})}
@@ -748,12 +764,13 @@ function renderBanner(){
  const b=$('banner');let t='',s='',act='';
  const nDone=IV.CH.filter(c=>P.done[c.id]).length;b.classList.remove('alarm');
  if(missedYesterday()&&!st.off&&!Object.keys(st.done).length){t='Gestern verpasst. Nie zweimal!';s='1 Sache, 2 Min.';act='liste';b.classList.add('alarm')}
+ else if(amDue()){t='Morgen-Start';s='60 Sek. · Hauptziel, Nr. 1 des Tages';act='am'}
  else if(checkinDue()){t='Wochen-Check-in';s='3 Minuten · +5 Credits';act='checkin'}
  else if(planDue()){t='Woche planen';s='Termine, Pflichten, Schule? · 2 Min.';act='plan'}
  else if(nDone<IV.CH.length&&!(eveningDue()&&nDone>=3)){const c=IV.CH.findIndex(c=>!P.done[c.id]);t=nDone?'Interview weitermachen':'Interview starten';s='Kapitel '+(c+1)+' · '+nDone+' von '+IV.CH.length+' fertig';act='interview'}
  else if(eveningDue()){t='Abendfragen';s='2 kurze Fragen, damit ich dich besser kenne';act='evening'}
  b.hidden=!act;b.dataset.act=act;$('bannerT').textContent=t;$('bannerS').textContent=s}
-$('banner').addEventListener('click',()=>{const a=$('banner').dataset.act;if(a==='plan')weekPlan();else if(a==='liste'){if(!st.min&&Object.keys(L.minis).length){st.min=true;save();update()}go('liste')}else if(a==='checkin')checkin();else if(a==='evening')evening();else IV.hub()});
+$('banner').addEventListener('click',()=>{const a=$('banner').dataset.act;if(a==='am')morning();else if(a==='plan')weekPlan();else if(a==='liste'){if(!st.min&&Object.keys(L.minis).length){st.min=true;save();update()}go('liste')}else if(a==='checkin')checkin();else if(a==='evening')evening();else IV.hub()});
 
 /* ---------- Gelernt: was die App aus deinen Daten weiss ---------- */
 function insights(){
@@ -796,7 +813,7 @@ function fxTick(){const f=st.focus;clearInterval(fxIv);fxIv=null;
  if(rem<=0){fxFinish(true);return}
  $('fxClock').textContent=mmss(rem);$('fxBar').style.width=(100-rem/(f.min*6e4)*100).toFixed(1)+'%';
  $('fxWhat').textContent=f.label||'Fokus';$('fxOpen').textContent='● '+mmss(rem);
- const tips=['Handy weg. Nur diese eine Sache.','Der Kopf will abhauen? Normal. Zurück zur Aufgabe.','Die Mitte ist am zähsten. Genau hier wirst du besser.','Kein Multitasking. Eins nach dem anderen.'];
+ const tips=['Handy in einen anderen Raum. Schon wenn es nur auf dem Tisch liegt, denkst du schlechter.','Der Kopf will abhauen? Normal. Zurück zur Aufgabe.','Lernen? Teste dich selbst, statt nochmals zu lesen. Das wirkt fast doppelt so stark.','Die Mitte ist am zähsten. Genau hier wirst du besser.','Kein Multitasking. Eins nach dem anderen.','Lernstoff verteilen schlägt Büffeln: lieber jeden Tag ein bisschen.'];
  $('fxTip').textContent=tips[Math.floor((Date.now()-f.start)/3e5)%tips.length];
  fxIv=setTimeout(fxTick,1000)}
 function fxFinish(full){const f=st.focus;if(!f)return;
@@ -1005,6 +1022,7 @@ function openMe(){$('meInfo').textContent=user?'Angemeldet als '+user.email+'. D
  $('meOut').textContent=user?'Abmelden':'Anmelden';$('meSync').hidden=!user;$('me').hidden=false}
 $('meIv').addEventListener('click',()=>{$('me').hidden=true;IV.hub()});
 $('meCheck').addEventListener('click',()=>{$('me').hidden=true;if(!hasProfile()){toast('Mach zuerst das Interview, dann lohnt sich der Check-in.');IV.hub();return}checkin()});
+$('meAm').addEventListener('click',()=>{$('me').hidden=true;morning()});
 $('mePlan').addEventListener('click',()=>{$('me').hidden=true;weekPlan()});
 $('meClose').addEventListener('click',()=>{$('me').hidden=true});
 $('meSync').addEventListener('click',async()=>{await pull();toast('Synchronisiert.')});
