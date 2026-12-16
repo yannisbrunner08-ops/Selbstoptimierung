@@ -57,7 +57,7 @@ function shuffle<T>(a: T[], r: () => number) {
 }
 
 /* ---------- Was ist heute wann fällig? ---------- */
-export type Ev = { id: string; at: number; kind: "fix" | "extra" | "check" | "plan" | "twice"; i: number; task?: string };
+export type Ev = { id: string; at: number; kind: "fix" | "extra" | "check" | "plan" | "twice" | "term"; i: number; task?: string };
 export function dayPlan(cfg: typeof DEF, date: string, wd: number, uid: string): Ev[] {
   const we = wd >= 5;
   const ws = toMin(cfg.weStart || DEF.weStart);
@@ -127,8 +127,14 @@ export function context(data: any, date: string) {
   const first = Object.keys(days).sort()[0] || date;
   const yd = days[y];
   const missed = y >= first && !(L.iced || {})[y] && !(yd && (yd.off || (yd.g != null ? yd.g : Object.keys(yd.done || {}).length) > 0));
+  // Wochenplanung: Schule/Ferien, Termine, volle Tage
+  const dt = new Date(date + "T12:00:00Z"), wdx = (dt.getUTCDay() + 6) % 7;
+  const mon = new Date(dt.getTime() - wdx * 864e5).toISOString().slice(0, 10);
+  const wp = (L.wp || {})[mon] || {};
+  const terms: string[] = wp.ter && wp.ter[wdx] ? String(wp.ter[wdx]).split(/\s*[;,\n]\s*(?=\d|[A-ZÄÖÜ])/).filter(Boolean) : [];
   return { A, goals, sent, fav, week, grat, list, done, off: !!today?.off, name: trim(A.name),
-    chief: chief && chief.title ? chief : null, price: trim(ch?.price), jar, plans, minis, missed };
+    chief: chief && chief.title ? chief : null, price: trim(ch?.price), jar, plans, minis, missed,
+    mode: String(wp.mode || ""), busy: Array.isArray(wp.busy) && wp.busy.includes(wdx), terms };
 }
 type Ctx = ReturnType<typeof context>;
 
@@ -246,7 +252,9 @@ export function checkMsg(c: Ctx, at: number, date: string, uid: string, isLast: 
       `Alles abgehakt. Gut. Genau so kommst du zu ${g}. Nicht nachlassen.`,
     ], r), tag: "check" };
   }
-  const want = isLast ? 0.85 : at < 15 * 60 ? 0.35 : 0.6;
+  // volle Tage: etwas milder; Ferien: keine Ausreden, höhere Messlatte
+  const adj = c.busy ? -0.15 : /ferien/i.test(c.mode) ? 0.1 : 0;
+  const want = Math.min(0.95, (isLast ? 0.85 : at < 15 * 60 ? 0.35 : 0.6) + adj);
   if (d / n >= want) {
     return { title: `${d} von ${n} erledigt`, body: pick([
       `Okay, du bist im Plan. Aber fertig bist du nicht. Als Nächstes: ${t1}.`,
@@ -255,7 +263,7 @@ export function checkMsg(c: Ctx, at: number, date: string, uid: string, isLast: 
   }
   const body = isLast
     ? pick([
-      `Der Tag ist fast vorbei und ${open.length} Aufgaben sind noch offen. Kein Gejammer. ${t1}${t2 ? " und " + t2 : ""}, dann darfst du ausruhen.`,
+      `Der Tag ist fast vorbei und ${open.length} ${open.length === 1 ? "Aufgabe ist" : "Aufgaben sind"} noch offen. Kein Gejammer. ${t1}${t2 ? " und " + t2 : ""}, dann darfst du ausruhen.`,
       `${time} Uhr. ${d === 0 ? "Null erledigt, dein Streak ist in Gefahr." : `Erst ${d} von ${n}.`} Steh auf und mach ${t1}. Sofort.`,
       `Du wolltest ${g} schaffen. Mit ${d} von ${n} heute wird das nichts. ${t1}. Jetzt, nicht morgen.`,
     ], r)
@@ -271,8 +279,9 @@ export function checkMsg(c: Ctx, at: number, date: string, uid: string, isLast: 
     ], r);
   // Erfolgsglas: Erinnerung, dass du Hartes schon geschafft hast (Can't Hurt Me)
   const jar = c.jar.length && r() < 0.4 ? ` Du hast schon «${pick(c.jar, r)}» geschafft. Das hier auch.` : "";
+  const fer = /ferien/i.test(c.mode) && r() < 0.5 ? " Du hast Ferien. Zeit ist keine Ausrede." : "";
   const twice = c.missed && d === 0 ? " Gestern schon verpasst. Zweimal hintereinander gibt es nicht." : "";
-  return { title: d === 0 ? (c.missed ? "Antreiber: Nie zweimal!" : "Antreiber: Null erledigt") : `Antreiber: erst ${d} von ${n}`, body: body + twice + jar, tag: "check" };
+  return { title: d === 0 ? (c.missed ? "Antreiber: Nie zweimal!" : "Antreiber: Null erledigt") : `Antreiber: erst ${d} von ${n}`, body: body + fer + twice + jar, tag: "check" };
 }
 
 /** Wenn-dann-Plan: genau zur geplanten Zeit erinnern (Gollwitzer) */
@@ -281,6 +290,15 @@ export function planMsg(c: Ctx, task: string): Msg | null {
   const t = c.list.find((x) => x.id === task);
   if (!t) return null;
   return { title: "Dein Plan: jetzt", body: `Wenn ${lc(trim(c.plans[task]))}, dann «${trim(t.t)}». Es ist so weit. Kein Nachdenken, einfach anfangen.`, tag: "plan" };
+}
+
+/** Termin aus der Wochenplanung: 1 Stunde vorher erinnern */
+export function termMsg(c: Ctx, i: number): Msg | null {
+  const t = c.terms[i];
+  if (!t) return null;
+  const at = planTime(t);
+  const what = trim(t.replace(/^\s*([01]?\d|2[0-3])(?:[:.][0-5]\d|\s*uhr)\s*/i, "")) || "Termin";
+  return { title: `In 1 Stunde: ${what}`, body: `Um ${at != null ? hhmm(at) : ""} Uhr: ${what}. Plan deine Aufgaben drumherum. Was erledigst du vorher noch?`, tag: "term" };
 }
 
 /** Nie zweimal verpassen (Atomic Habits): morgens, wenn gestern null war */
@@ -304,6 +322,10 @@ export function messagesFor(data: any, uid: string, now: Date) {
       const at = c.plans[t.id] ? planTime(c.plans[t.id]) : null;
       if (at != null) ev.push({ id: "p" + t.id + "@" + at, at, kind: "plan", i: 0, task: t.id });
     }
+    c.terms.forEach((t, i) => {
+      const at = planTime(t);
+      if (at != null && at - 60 >= 6 * 60) ev.push({ id: "t" + i + "@" + at, at: at - 60, kind: "term", i });
+    });
     if (c.missed) ev.push({ id: "m0", at: Math.max(L.wd >= 5 ? toMin(cfg.weStart || DEF.weStart) + 60 : 0, 10 * 60 + 30), kind: "twice", i: 0 });
     ev.sort((a, b) => a.at - b.at);
   }
@@ -318,6 +340,7 @@ export function messagesFor(data: any, uid: string, now: Date) {
         : e.kind === "extra" ? extraMsg(c, e.i, L.date, uid, used)
         : e.kind === "plan" ? planMsg(c, e.task!)
         : e.kind === "twice" ? twiceMsg(c)
+        : e.kind === "term" ? termMsg(c, e.i)
         : checkMsg(c, e.at, L.date, uid, e.at === lastCheck, e.i),
     })),
   };
