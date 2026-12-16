@@ -143,6 +143,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .btn.wide{width:100%}
 .linkbtn{border:0;background:none;color:var(--mute);text-decoration:underline;font-size:14px;min-height:44px}
 .msg{font-size:14px;margin:8px 0 0;min-height:1em}.msg.err{color:var(--warn)}
+.times{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 10px}
+.times input{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:8px;min-height:44px}
+.tg{display:flex;gap:10px;align-items:flex-start;font-size:15px;margin:0 0 12px}.tg input{width:22px;height:22px;margin:1px 0 0;accent-color:var(--g);flex:none}.tg small{display:block;color:var(--mute);font-size:13px}
+.nst{font-size:14px;font-weight:700;border-radius:12px;padding:8px 12px;margin:0 0 12px;background:var(--g2);color:var(--g)}
 .sample{font-size:12px;color:var(--mute);text-align:center;margin:4px 0 0}
 /* Satz bewerten */
 .mani{cursor:pointer;display:block}
@@ -348,11 +352,36 @@ textarea.ivin1{resize:vertical;min-height:120px;line-height:1.4}
     <p id="meInfo">Nicht angemeldet.</p>
     <div class="stack2">
       <button class="btn pri wide" id="meIv">Interview und Profil</button>
+      <button class="btn wide" id="meNotify">Mitteilungen</button>
       <button class="btn wide" id="meCheck">Wochen-Check-in machen</button>
       <button class="btn wide" id="meSync">Jetzt synchronisieren</button>
       <button class="btn wide" id="meOut">Abmelden</button>
       <button class="linkbtn" id="meClose">Schliessen</button>
     </div>
+  </div>
+</div>
+
+<div class="sheet" id="nt" hidden>
+  <div class="card">
+    <h2>Mitteilungen</h2>
+    <p class="nst" id="ntState">Aus</p>
+    <p id="ntHint">Deine Sätze kommen über den Tag als Mitteilung aufs Handy. Dazu kommt der strenge Antreiber, wenn du mit deiner Tagesliste hinten bist.</p>
+    <div class="stack2" style="margin:0 0 14px">
+      <button class="btn pri wide" id="ntOn">Mitteilungen einschalten</button>
+    </div>
+    <div class="fld">Deine 6 Satz-Zeiten</div>
+    <div class="times" id="ntTimes"></div>
+    <label class="fld">Am Wochenende frühestens um<input id="ntWe" type="time"></label>
+    <label class="tg"><input type="checkbox" id="ntStrict"><span>Strenger Antreiber<small>Um 13:00, 16:30 und 19:30 schaut er auf deine Tagesliste. Bist du hinten, gibt’s eine harte Ansage.</small></span></label>
+    <label class="tg"><input type="checkbox" id="ntExtra"><span>Überraschungs-Mitteilungen<small>2 bis 3 Mal am Tag zu zufälligen Zeiten: Satz, Dankbarkeit oder Countdown zu deinem Ziel.</small></span></label>
+    <div class="stack2">
+      <button class="btn wide" id="ntSave">Speichern</button>
+      <button class="btn wide" id="ntTest">Test: Satz schicken</button>
+      <button class="btn wide" id="ntTest2">Test: Antreiber schicken</button>
+      <button class="linkbtn" id="ntOff">Mitteilungen auf diesem Gerät ausschalten</button>
+      <button class="linkbtn" id="ntClose">Schliessen</button>
+    </div>
+    <p class="msg" id="ntMsg" role="status"></p>
   </div>
 </div>
 
@@ -391,7 +420,8 @@ let DB=store.get('selbst-data',null)||{days:{},credits:{c:14,ice:0,u:0}};
 {const old=store.get('fokus-'+TODAY,null);if(old&&!DB.days[TODAY])DB.days[TODAY]=Object.assign({u:Date.now()},old)}
 function ensure(){
  const p=DB.profile=DB.profile||{};p.a=p.a||{};p.goals=p.goals||[];p.pos=p.pos||{};p.done=p.done||{};p.sentences=p.sentences||[];p.u=p.u||0;
- const l=DB.learn=DB.learn||{};l.ev=l.ev||{};l.wk=l.wk||{};l.votes=l.votes||{};l.iced=l.iced||{};l.edits=l.edits||{};l.u=l.u||0}
+ const l=DB.learn=DB.learn||{};l.ev=l.ev||{};l.wk=l.wk||{};l.votes=l.votes||{};l.iced=l.iced||{};l.edits=l.edits||{};l.u=l.u||0;
+ DB.notify=DB.notify||{u:0}}
 ensure();
 const day=()=>DB.days[TODAY]||(DB.days[TODAY]={done:{},extra:[],off:false,u:0});
 let st=day(),cr=DB.credits,P=DB.profile,L=DB.learn;
@@ -612,6 +642,8 @@ function update(){
  const max=ts.reduce((a,t)=>a+t.p,0);const got=ts.reduce((a,t)=>a+(st.done[t.id]?t.p:0),0);
  const nDone=ts.filter(t=>st.done[t.id]).length;
  st.g=got;st.m=max;st.n=nDone;
+ /* Liste für den Antreiber auf dem Server merken */
+ const snap=ts.map(t=>({id:t.id,t:t.t,p:t.p,g:t.g}));if(JSON.stringify(snap)!==JSON.stringify(st.list||[])){st.list=snap;persist()} /* ohne neuen Zeitstempel, damit der Sync nichts überschreibt */
  const dp=max?Math.round(got/max*100):0;
  $('app').classList.toggle('isoff',st.off);
  $('offBtn').textContent=st.off?'Ausfalltag entfernen':'Ausfalltag eintragen';
@@ -733,6 +765,7 @@ function merge(r){if(!r||!r.days)return;
  if(r.credits&&(r.credits.u||0)>(DB.credits.u||0))DB.credits=r.credits;
  if(r.profile&&(r.profile.u||0)>(DB.profile.u||0))DB.profile=r.profile;
  if(r.learn&&(r.learn.u||0)>(DB.learn.u||0))DB.learn=r.learn;
+ if(r.notify&&(r.notify.u||0)>((DB.notify&&DB.notify.u)||0))DB.notify=r.notify;
  ensure();store.set('selbst-data',DB);rebuild()}
 async function pushNow(){if(!sb||!user||!ready)return;
  const {error}=await sb.from('app_state').upsert({user_id:user.id,data:DB,updated_at:new Date().toISOString()});
@@ -781,6 +814,59 @@ else setSync('offline');
 if(!sb||store.get('selbst-skip',0)){setTimeout(()=>{maybeWelcome();maybeAuto()},300)}
 
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+
+/* ---------- Mitteilungen ---------- */
+const NDEF={times:['07:30','10:00','12:30','15:00','17:30','20:00'],weStart:'09:30',strict:true,extra:true};
+const N=()=>Object.assign({},NDEF,DB.notify);
+const nMsg=(t,err)=>{$('ntMsg').textContent=t;$('ntMsg').classList.toggle('err',!!err)};
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const canPush=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+async function mySub(){if(!canPush())return null;try{const r=await navigator.serviceWorker.ready;return await r.pushManager.getSubscription()}catch(e){return null}}
+async function ntRender(){
+ const n=N();
+ $('ntTimes').innerHTML=n.times.map((t,i)=>'<input type="time" aria-label="Zeit '+(i+1)+'" data-i="'+i+'" value="'+esc(t)+'">').join('');
+ $('ntWe').value=n.weStart;$('ntStrict').checked=n.strict!==false;$('ntExtra').checked=n.extra!==false;
+ const sub=await mySub(),on=!!sub&&Notification.permission==='granted'&&n.on!==false;
+ let state=on?'An auf diesem Gerät':'Aus auf diesem Gerät',hint='';
+ if(!canPush())hint=/iPhone|iPad/.test(navigator.userAgent)&&!standalone()?'Auf dem iPhone gehen Mitteilungen nur, wenn du die App über das Symbol auf dem Home-Bildschirm öffnest (nicht in Safari). Und du brauchst iOS 16.4 oder neuer.':'Dieser Browser kann keine Mitteilungen empfangen.';
+ else if(typeof Notification!=='undefined'&&Notification.permission==='denied')hint='Mitteilungen sind blockiert. iPhone: Einstellungen › Mitteilungen › Selbstoptimierung › Mitteilungen erlauben.';
+ else if(!user)hint='Melde dich zuerst an (Ich › Anmelden). Der Server braucht dein Konto, um zu wissen, wem er schreibt.';
+ $('ntState').textContent=state;$('ntOn').hidden=on;$('ntOff').hidden=!on;$('ntTest').disabled=$('ntTest2').disabled=!on;
+ nMsg(hint,!!hint)}
+function ntCollect(){const t=[...$('ntTimes').querySelectorAll('input')].map(x=>x.value).filter(Boolean).sort();
+ return {times:t.length?t:NDEF.times,weStart:$('ntWe').value||NDEF.weStart,strict:$('ntStrict').checked,extra:$('ntExtra').checked}}
+function ntSave(extra){DB.notify=Object.assign({},DB.notify,ntCollect(),extra||{},{tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Zurich',u:Date.now()});persist()}
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+async function ntOn(){
+ if(!canPush()){ntRender();return}
+ if(!user||!sb){nMsg('Melde dich zuerst an (Ich › Anmelden).',1);return}
+ nMsg('Einen Moment…');
+ try{
+  const perm=await Notification.requestPermission();
+  if(perm!=='granted'){nMsg('Du hast Mitteilungen nicht erlaubt. iPhone: Einstellungen › Mitteilungen › Selbstoptimierung.',1);return}
+  const {data,error}=await sb.functions.invoke('push',{body:{action:'key'}});
+  if(error||!data||!data.key)throw new Error('Server nicht erreichbar. Ist die Funktion «push» in Supabase eingerichtet?');
+  const reg=await navigator.serviceWorker.ready;
+  let sub=await reg.pushManager.getSubscription();
+  if(sub&&sub.options&&sub.options.applicationServerKey){const k=new Uint8Array(sub.options.applicationServerKey),w=b64u(data.key);if(k.length!==w.length||k.some((x,i)=>x!==w[i])){await sub.unsubscribe();sub=null}}
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(data.key)});
+  const {error:e2}=await sb.from('push_subs').upsert({endpoint:sub.endpoint,user_id:user.id,sub:sub.toJSON()});
+  if(e2)throw new Error('Speichern hat nicht geklappt. Ist das SQL für Mitteilungen ausgeführt?');
+  ntSave({on:true});await ntRender();nMsg('Eingeschaltet! Tippe auf «Test», um es auszuprobieren.')
+ }catch(e){nMsg(e.message||'Das hat nicht geklappt.',1)}}
+async function ntOff(){const sub=await mySub();
+ if(sub){if(sb&&user)await sb.from('push_subs').delete().eq('endpoint',sub.endpoint);await sub.unsubscribe().catch(()=>{})}
+ await ntRender();nMsg('Ausgeschaltet. Auf deinen anderen Geräten bleibt es, wie es ist.')}
+async function ntTest(kind){nMsg('Schicke Test…');
+ const {data,error}=await sb.functions.invoke('push',{body:{action:'test',kind}});
+ nMsg(error||!data||!data.sent?'Der Test hat nicht geklappt. Schalte die Mitteilungen aus und wieder ein.':'Geschickt! Die Mitteilung kommt in ein paar Sekunden.',!!(error||!data||!data.sent))}
+$('meNotify').addEventListener('click',()=>{$('me').hidden=true;$('nt').hidden=false;ntRender()});
+$('ntOn').addEventListener('click',ntOn);
+$('ntOff').addEventListener('click',ntOff);
+$('ntSave').addEventListener('click',()=>{ntSave();nMsg('Gespeichert. Gilt ab der nächsten Viertelstunde.')});
+$('ntTest').addEventListener('click',()=>ntTest('fix'));
+$('ntTest2').addEventListener('click',()=>ntTest('check'));
+$('ntClose').addEventListener('click',()=>{$('nt').hidden=true});
 }
 </script>
 </body>
