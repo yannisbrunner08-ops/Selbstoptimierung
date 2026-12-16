@@ -845,7 +845,8 @@ async function ntOn(){
   const perm=await Notification.requestPermission();
   if(perm!=='granted'){nMsg('Du hast Mitteilungen nicht erlaubt. iPhone: Einstellungen › Mitteilungen › Selbstoptimierung.',1);return}
   const {data,error}=await sb.functions.invoke('push',{body:{action:'key'}});
-  if(error||!data||!data.key)throw new Error('Server nicht erreichbar. Ist die Funktion «push» in Supabase eingerichtet?');
+  if(error||!data||!data.key){let d='';try{d=(await error.context.json()).error||''}catch(_){}
+   throw new Error('Server nicht erreichbar. Ist die Funktion «push» in Supabase eingerichtet?'+(d?' (Fehler: '+d+')':''))}
   const reg=await navigator.serviceWorker.ready;
   let sub=await reg.pushManager.getSubscription();
   if(sub&&sub.options&&sub.options.applicationServerKey){const k=new Uint8Array(sub.options.applicationServerKey),w=b64u(data.key);if(k.length!==w.length||k.some((x,i)=>x!==w[i])){await sub.unsubscribe();sub=null}}
