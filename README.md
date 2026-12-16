@@ -9,3 +9,5 @@ Läuft als Home-Bildschirm-App (PWA) auf iPhone und PC.
 - `sw.js` – speichert die App auf dem Gerät, damit sie auch offline startet
 - `vendor/supabase.js` – Supabase-Bibliothek (Version 2.119.2) für Login und Sync
 - `supabase/setup.sql` – legt die Tabelle für die Daten an (einmal im SQL Editor ausführen)
+- `supabase/functions/push/index.ts` – Supabase-Funktion «push»: schickt Satz-Mitteilungen, Überraschungen und den strengen Antreiber
+- `supabase/push-setup.sql` – Tabellen und 15-Minuten-Wecker für die Mitteilungen (einmal im SQL Editor ausführen, nach der Funktion)
