@@ -267,6 +267,7 @@ async function config(db: any) {
     const k = webpush.generateVAPIDKeys();
     await db.from("push_config").upsert([{ k: "vapid_public", v: k.publicKey }, { k: "vapid_private", v: k.privateKey }], { onConflict: "k", ignoreDuplicates: true });
     c = await get();
+    if (!c.vapid_public) throw new Error("push_config nicht lesbar: SQL für Mitteilungen (inkl. grant an service_role) ausführen");
   }
   webpush.setVapidDetails("https://yannisbrunner08-ops.github.io/Selbstoptimierung/", c.vapid_public, c.vapid_private);
   return c;
@@ -343,4 +344,14 @@ async function handler(req: Request) {
   return json({ error: "Unbekannt" }, 400);
 }
 
-if (!Deno.env.get("PUSH_TEST")) Deno.serve(handler);
+// Fehler verständlich zurückgeben (mit CORS, damit die App sie sieht)
+async function safe(req: Request) {
+  try {
+    return await handler(req);
+  } catch (e: any) {
+    console.error(e);
+    return json({ error: String(e?.message || e) }, 500);
+  }
+}
+
+if (!Deno.env.get("PUSH_TEST")) Deno.serve(safe);

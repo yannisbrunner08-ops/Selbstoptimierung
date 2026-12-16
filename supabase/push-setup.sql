@@ -46,3 +46,8 @@ select cron.schedule('selbst-push', '*/15 * * * *', $$
     body := '{}'::jsonb,
     timeout_milliseconds := 20000)
 $$);
+
+-- 5) Der Server (Funktion "push") braucht Zugriff auf diese Tabellen.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.push_subs, public.push_log, public.push_config to service_role;
+grant select on public.app_state to service_role;
