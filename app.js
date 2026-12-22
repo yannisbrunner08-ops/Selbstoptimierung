@@ -144,10 +144,10 @@ function parse(text){
    if(date)ctx=date;else if(k!=='habit')date=ctx||TODAY;
    if(!s)continue;
    if(k==='habit'&&time&&(to||from||/fuss?ball|training|kurs|schule|arbeit|fahrstunde|probe|verein|nachhilfe/i.test(s))){k='fix';if(!days.length)days=[0,1,2,3,4,5,6]}
-   if(k==='todo'&&time&&/termin|fahrstunde|match|spiel|turnier|fuss?ball|arzt|coiffeur|treff|meeting|training|geburtstag|prüfung|essen mit|kino|konzert|besuch|schule|kurs|abendessen/i.test(s))k='event';
+   if(k==='todo'&&time&&/termin|fahrstunde|match|spiel|turnier|fuss?ball|arzt|coiffeur|treff|meeting|training|geburtstag|prüfung|essen mit|kino|konzert|besuch|schule|kurs|abendessen|weihnacht|silvester|familie|ausgang|party|hochzeit/i.test(s))k='event';
    s=s.charAt(0).toUpperCase()+s.slice(1);
    const o={k,t:s.slice(0,120),area:guess(s),date:k==='habit'||k==='fix'?undefined:date,time:time||undefined,per:per||undefined};
-   if(k==='fix')Object.assign(o,{wd:days,to:to||undefined,from:from||undefined,until:until||undefined});else{if(days)o.days=days;if(k==='event'&&to)o.to=to}
+   if(k==='fix')Object.assign(o,{wd:days,to:to||undefined,from:from||undefined,until:until||undefined});else{if(days)o.days=days;if(time&&to)o.to=to}
    out.push(o);also.forEach(d=>out.push(Object.assign({},o,{date:d})))}}
  return out}
 const saveNew=p=>{const o=Object.assign({id:uid({todo:'u',event:'e',fix:'f'}[p.k]||'h')},p);if(o.k==='habit')o.icon=icFor(o.t);return put(o)};
