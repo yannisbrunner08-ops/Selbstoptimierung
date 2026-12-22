@@ -1,6 +1,6 @@
 // Offline-Speicher: Die App-Dateien werden auf dem Gerät gespeichert.
-const CACHE = 'selbstoptimierung-v19';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './vendor/supabase.js', './interview.js?v=19', './plans.js?v=19', './klein.js?v=19', './cal.js?v=19', './coach.js?v=19', './connect.js?v=19', './app.js?v=19', './app.css?v=19', './fonts/figtree.woff2', './fonts/barlow700.woff2', './fonts/dmserif.woff2', './fonts/mono500.woff2'];
+const CACHE = 'selbstoptimierung-v20';
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './vendor/supabase.js', './interview.js?v=20', './plans.js?v=20', './klein.js?v=20', './cal.js?v=20', './coach.js?v=20', './connect.js?v=20', './app.js?v=20', './app.css?v=20', './fonts/figtree.woff2', './fonts/barlow700.woff2', './fonts/dmserif.woff2', './fonts/mono500.woff2'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
   self.skipWaiting();

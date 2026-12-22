@@ -29,10 +29,10 @@ function ext(k){
  return out}
 const findExt=id=>ext(id.split(':')[2]).find(x=>x.id===id);
 const holiday=k=>(X().hol||[]).concat(sch().hol||[]).some(h=>k>=h[0]&&k<=h[1])||/ferien/i.test((C.L().wp[monday(k)]||{}).mode||'');
-const festive=k=>['12-24','12-25','12-31','01-01'].includes(k.slice(5));
+const festive=k=>['12-25','01-01'].includes(k.slice(5)),eve=k=>['12-24','12-31'].includes(k.slice(5)); /* eve: keine Schule, aber bis zum Fest ein normaler, kürzerer Tag */
 /* Besetzte Zeit an diesem Tag: Liste von [von, bis] in Minuten. Dazwischen liegen Zwischenstunden. */
 function slots(k){
- if(holiday(k)||festive(k)||C.rec(k).off)return null;
+ if(holiday(k)||festive(k)||eve(k)||C.rec(k).off)return null;
  const d=sch().d,ks=d?Object.keys(d).sort():[];
  if(ks.length&&k>=ks[0]&&k<=ks[ks.length-1])return d[k]||null;
  return usual(wdOf(k))}
@@ -55,11 +55,14 @@ const own=()=>C.items().filter(x=>(x.k==='event'||x.k==='todo')&&x.date&&!x.done
 const SPORT=/fuss?ball|fußball|\bmatch\b|training|\bgym\b|turnier|testspiel|meisterschaft/i,MATCH=/\bmatch\b|turnier|testspiel|meisterschaft|spiel gegen/i;
 const sporty=k=>C.eventsOn(k).some(x=>SPORT.test(x.t)||MATCH.test(x.t)),matchOn=k=>C.eventsOn(k).some(x=>MATCH.test(x.t));
 /* Welche Tage der Woche sind Trainingstage? Rund um Fussball verteilt, nie am Tag vor einem Match */
+/* Schon trainiert: im Plan abgehakt oder von Polar gemeldet */
+const trained=k=>{const r=C.rec(k);return Object.keys(r.done||{}).some(i=>i.startsWith('p:fit:'))||(r.pol||[]).some(p=>p.min>=20&&p.t!=='Gehen')};
 function fitDays(mo){
  const sd=A().sportDays,sn=+(A().sportFreq&&A().sportFreq.n)||4,n0=clamp(cfg('fit').n||Math.max(4,sn),1,6),pref=sd&&sd.length>=sn?sd:{1:[3],2:[1,5],3:[0,2,5],4:[0,1,3,5],5:[0,1,3,4,5],6:[0,1,2,3,4,5]}[n0];
- const D=[0,1,2,3,4,5,6],k=i=>add(mo,i),sp=D.filter(i=>sporty(k(i))),out=[];
- const ok=D.filter(i=>!sp.includes(i)&&!festive(k(i))&&!C.rec(k(i)).off&&!matchOn(add(k(i),1))&&dateOf('eng')!==add(k(i),1)&&driveTest(k(i))!==add(k(i),1));
- let n=Math.max(sp.length?1:0,n0-sp.length);
+ const D=[0,1,2,3,4,5,6],k=i=>add(mo,i),over=i=>k(i)<TODAY||k(i)===TODAY&&C.hour()>=20,own=D.filter(i=>k(i)<=TODAY&&!sporty(k(i))&&trained(k(i))),sp=D.filter(i=>sporty(k(i))),out=own.slice();
+ const ok=D.filter(i=>!over(i)&&!own.includes(i)&&!sp.includes(i)&&!festive(k(i))&&!C.rec(k(i)).off&&!matchOn(add(k(i),1))&&dateOf('eng')!==add(k(i),1)&&driveTest(k(i))!==add(k(i),1));
+ /* Verpasstes wird nicht auf einmal nachgeholt: höchstens etwa jeder zweite Tag, der noch bleibt */
+ let n=Math.max(sp.length?1:0,n0-sp.length)-own.length;const rest=D.filter(i=>!over(i)&&!own.includes(i)).length;if(rest<7)n=Math.min(n,Math.floor(rest*.6));
  while(n-->0){const b=ok.filter(i=>!out.includes(i)).map(i=>[i,Math.min(2,...sp.concat(out).map(j=>Math.abs(i-j)))*2+(pref.includes(i)?1.5:0)]).sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0];if(!b)break;out.push(b[0])}
  return out}
 const examFor=k=>own().filter(x=>EXAM.test(x.t)&&!NOEX.test(x.t)&&diff(k,x.date)>=1&&diff(k,x.date)<=7).sort((a,b)=>a.date<b.date?-1:1)[0];
@@ -71,7 +74,7 @@ const uid=(w,k)=>{const [t,r]=w.split(':');return 'p:'+t+':'+k+(r?':'+r:'')};
 /* Wie viele Lernblöcke trägt der Tag? Freie Tage viele, lange Schultage wenige. Nach schwachen Wochen automatisch weniger. */
 function room(k){
  const b=block(k),late=C.eventsOn(k).some(x=>x.time&&mins(x.time)>=1020);
- return festive(k)?2:clamp((!b?7:b[1]<=840?5:3+(slots(k).some((s,i,l)=>i&&s[0]-l[i-1][1]>=90)?1:0))-(late?1:0)-(outOn(add(k,-1))?2:0)-(k===TODAY&&tired()?1:0)+(b?form():ramp()),2,8)}
+ return festive(k)?2:clamp((eve(k)?5:!b?7:b[1]<=840?5:3+(slots(k).some((s,i,l)=>i&&s[0]-l[i-1][1]>=90)?1:0))-(late?1:0)-(outOn(add(k,-1))?2:0)-(k===TODAY&&tired()?1:0)+(b?form():ramp()),2,8)}
 /* Am Anfang bewusst etwas weniger, damit der Plan zu schaffen ist. Klappt es, kommt von selbst mehr dazu. */
 const ramp=()=>done7().n<12?-1:form();
 /* Einkommen und Fahrprüfung: einmal am Tag reicht, ausser es eilt oder läuft sehr gut */
@@ -131,8 +134,8 @@ function make(w,k,n,short){
  if(r2&&!block(k))o.at=t==='eng'?810:t==='bm'?840:930; /* zweiter Block am Nachmittag: mit Abstand bleibt mehr hängen */
  if(t==='fit'){const w=PL.FITSEQ[n%4],easy=Math.floor(n/4)%6===5;o.ty=w;o.min=s?25:60;
   const C2=Math.floor(n/4),fb=[0,1,2,3,4,5,6].filter(i=>sporty(add(monday(k),i))).length;if(w==='C')o.ty=fb>1?'D':C2%2?'E':'C'; /* mit Fussball in der Woche reicht das Laufen dort */
-  o.t=o.ty==='C'?'Intervalle laufen':o.ty==='E'?'Locker laufen':PL.WORK[w].t;if(o.ty==='E')o.min=s?25:45;
-  if(easy){o.easy=1;o.sub='leichte Woche, bewusst weniger'}}
+  /* Der Plan sagt nur, wann. Was er trainiert, entscheidet er selbst; o.ty ist bloss der Vorschlag im Player. */
+  o.t='Training';o.sub='du entscheidest, was';if(easy)o.easy=1}
  if(t==='eng'){const d=dateOf('eng'),near=d&&diff(k,d)<=45,seq=near?['q','mock','dict','q','write','q','speak','q','dict','mock']:['q','q','dict','q','write','q','speak','q','q','mock'];
   o.ty=s?'q':seq[n%seq.length];o.min=s?10:{q:20,dict:15,write:45,speak:15,mock:45}[o.ty];
   o.t={q:'Englisch: Grammatik',dict:'Englisch: Hören und schreiben',write:'Englisch: '+PL.WRITE[Math.floor(n/seq.length)%PL.WRITE.length][0]+' schreiben',speak:'Englisch: Sprechen üben',mock:'Englisch: Probeprüfung, ein Teil'}[o.ty]}
@@ -146,7 +149,7 @@ function make(w,k,n,short){
 const bizAt=n=>{const l=cfg('geld').way==='job'?PL.JOB:PL.BIZ,m=n+(cfg('geld').st||0);return m<l.length?m:l.length-3+(m-l.length)%3};
 
 /* ---------- Freie Zeit suchen und Uhrzeiten setzen ---------- */
-const DUR=x=>MATCH.test(x.t)?120:SPORT.test(x.t)?90:60;
+const DUR=x=>/weihnacht|silvester|familienf|ausgang|party|hochzeit/i.test(x.t)?360:MATCH.test(x.t)?120:SPORT.test(x.t)?90:60;
 const evs=k=>C.eventsOn(k).filter(x=>x.time).map(x=>{const a=mins(x.time);return [a,Math.max(a+15,x.to?(mins(x.to)<a?1440:mins(x.to)):a+DUR(x)),x]});
 const hits=(l,a,b)=>l.some(z=>a<z[1]&&b>z[0]);
 /* Schlaf: jeden Tag fast gleich, auch frei. Das ist erholsamer als ausschlafen, und 8 Stunden bleiben immer.
@@ -196,14 +199,15 @@ function layout(k,list,from,trim){
  C.todosOn(k).filter(x=>x.time&&!x.done).forEach(x=>{const m=mins(x.time);busy.push([m,m+45])});
  const start=Math.max(N.wake+(b?30:45),from||0),gap=15,ord=b?['fit','auto','eng','bm','geld']:['eng','fit','bm','auto','geld'],rank=o=>o.tr==='all'?9:mv[o.id]?-2:o.ex&&o.ty!=='neu'?-1:ord.indexOf(o.tr)+(/:2$/.test(o.id)?5:0);
  const taken=busy.slice(),hard=busy.slice(),les=evs(k).find(e=>LESSON.test(e[2].t));
+ const fest=evs(k).find(e=>e[1]>=1260&&e[1]-e[0]>=120); /* nach einem langen Abend kommt höchstens noch Lesen */
  const small=list.filter(o=>o.mini),big=list.filter(o=>!o.mini);
  big.sort((x,y)=>rank(x)-rank(y)).forEach(o=>{
   const m0=mv[o.id]&&mins(mv[o.id]);if(m0!=null&&m0>=(from||0)){o.time=mv[o.id];taken.push([m0-gap,m0+o.min+gap]);hard.push([m0,m0+o.min]);return}
   const after=o.ty==='log'&&les?les[1]+15:0,quiet=QUIET.includes(o.ty)&&o.min<=45;
   let own=o.tr==='fit'&&(!b||b[1]<=840)&&lun?taken.concat([[lun[0]-20,lun[1]+75]]):taken;if(b&&!quiet)own=own.concat([[o.tr==='fit'?0:b[0]-way(),b[1]+way()+15]]);if(o.tr==='fit'&&!b&&outOn(add(k,-1)))own=own.concat([[0,780]]);
   const slot=()=>{let m=Math.ceil(Math.max(start,after,o.at||0)/15)*15,g=0;while(g++<90){const c=own.find(z=>m<z[1]&&m+o.min>z[0]);if(!c)break;m=Math.ceil(c[1]/15)*15}return m};
-  const last=o.tr==='fit'?Math.min(end,N.end-75):end; /* gut eine Stunde vor dem Schlafen kein Training mehr */
-  let m=slot();if(m+o.min>last&&trim&&!o.short){Object.assign(o,make(wOf(o),k,o.n,1));m=slot()}
+  const last=o.tr==='fit'?Math.min(end,N.end-75):fest&&o.ty!=='lesen'?Math.min(end,fest[0]):end; /* gut eine Stunde vor dem Schlafen kein Training mehr */
+  let m=slot();if(m+o.min>last&&o.at&&o.tr!=='all'){o.at=0;m=slot()}if(m+o.min>last&&trim&&!o.short){Object.assign(o,make(wOf(o),k,o.n,1));m=slot()}
   if(m+o.min<=last){o.time=hm(m);taken.push([m-gap,m+o.min+(o.tr==='fit'?30:gap)]);hard.push([m,m+o.min])}else delete o.time});
  /* Kleine Dinge kommen in die Pausen dazwischen */
  const lern=big.filter(o=>o.time&&['eng','bm','auto','geld'].includes(o.tr)).map(o=>mins(o.time)+o.min);
@@ -315,7 +319,7 @@ function beep(){try{const a=beep.a=beep.a||new (window.AudioContext||window.webk
 function say(t,l,r){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=l;u.rate=r||1;const v=speechSynthesis.getVoices().find(x=>x.lang.replace('_','-')===l);if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}}
 function start(id){
  const o=find(id);if(!o)return;const F=[];
- if(o.tr==='fit')F.push({y:'train',w:workout(o)});
+ if(o.tr==='fit')F.push({y:'frei',sec:o.min*60});
  else if(o.ty==='q'){const n=o.cards||(o.short?8:o.tr==='eng'?14:10);pick(o.tr,n).forEach(c=>F.push({y:'card',c}))}
  else if(o.ty==='dict'){const c=count('eng')*6;for(let i=0;i<(o.short?3:6);i++)F.push({y:'dict',s:PL.DICT[(c+i)%PL.DICT.length]})}
  else if(o.ty==='write'){const w=PL.WRITE[Math.floor(o.n/10)%PL.WRITE.length];F.push({y:'write',w},{y:'step',t:'Selber kontrollieren',b:'',l:['Stimmt die Zeit bei jedem Verb? (yesterday = Past Simple, since = Present Perfect)','Hat jedes he, she, it ein -s?','Hast du mindestens einen Satz mit If und einen im Passiv?','Hast du drei Bindewörter wie however, although, therefore?','Sind es 140 bis 190 Wörter?']})}
@@ -342,6 +346,7 @@ function draw(){
    +(f.sec?'<div class="num clock" id="plT">'+pace(f.sec)+'</div><button class="btn wide" data-act="plT">'+ic('play')+' Zeit starten</button>':'')
    +(f.rec&&window.MediaRecorder?'<button class="btn wide" data-act="plR" id="plRb" style="margin-top:8px">Mich aufnehmen</button><audio id="plA" controls hidden style="width:100%;margin-top:10px"></audio>':''),
    nxt(f.p?'Satz geschafft':S.i===S.F.length-1?'Fertig':'Weiter','plN'));return}
+ if(f.y==='frei'){shell('<h2 class="plh">Deine Trainingszeit</h2><p class="plb">Mach, was du willst, im Gym oder zu Hause. Wärm dich zuerst 5 Minuten auf.</p><div class="num clock" id="plT">'+pace(f.sec)+'</div><button class="btn wide" data-act="plT">'+ic('play')+' Zeit starten</button><button class="linkbtn" data-act="plVor">Keine Idee? Vorschlag anschauen</button>',nxt('Training fertig'));return}
  if(f.y==='train'){
   const g=[];f.w.forEach(s=>{const h=g.find(z=>z.t===s.t);if(h)h.n++;else g.push({t:s.t,n:1,p:s.p,b:(s.b||'').replace(/\s*(Satz|Runde) \d+( von \d+)?[.:]?\s*/,' ').trim()})});
   shell('<p class="plb">Alles auf einen Blick. Mach es in deinem Tempo und tippe am Schluss einmal.</p><ol class="trn">'+g.map(s=>'<li><b>'+(s.n>1?s.n+' × ':'')+esc(s.t)+'</b><small>'+esc(s.b)+(s.n>1&&s.p?' Pause '+pace(s.p)+'.':'')+'</small></li>').join('')+'</ol><button class="btn wide" data-act="plW2">'+ic('clock')+' Lieber Schritt für Schritt mit Timer</button>',
@@ -366,7 +371,7 @@ function end(){
  stopT();const o=S.o;
  const res=S.all?'<p class="plb">'+S.ok+' von '+S.all+' auf Anhieb richtig.'+(S.ok<S.all?' Die falschen kommen morgen wieder.':'')+'</p>':'';
  S.i=S.F.length;
- if(o.tr==='fit')shell('<div class="ivbig ok">✓</div><h2 class="plh">Training geschafft.</h2><p class="plb">Wie war es? Danach richtet sich dein nächstes Training.</p><div class="ivopts">'+[['2','Zu leicht'],['1','Hat gepasst'],['-1','Zu schwer']].map(x=>'<button class="opt" data-act="plE" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>','');
+ if(o.tr==='fit'&&S.vor)shell('<div class="ivbig ok">✓</div><h2 class="plh">Training geschafft.</h2><p class="plb">Wie war es? Danach richtet sich dein nächstes Training.</p><div class="ivopts">'+[['2','Zu leicht'],['1','Hat gepasst'],['-1','Zu schwer']].map(x=>'<button class="opt" data-act="plE" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>','');
  else finish(0,res)}
 function finish(v,res){const o=S.o,x=X();if(v){x.lv=x.lv||{};x.lv[o.ty]=(x.lv[o.ty]||0)+v}
  const m=clamp(Math.round((Date.now()-S.at)/6e4),1,o.min+30),r=C.day(TODAY);
@@ -431,6 +436,7 @@ const ACT={
   if(!left)return C.toast('Alle Bereiche sind pausiert.');go(extra(left[0],m,m<=15?(left[0]==='auto'&&m>5?'cmd':'q'):null))},
  skip:d=>{const x=X(),k=d.id.split(':')[2];x.sk=clean(x.sk);x.sk[d.id]=1;if(k===TODAY){const r=C.day(k);r.plan=(r.plan||[]).filter(o=>o.id!==d.id)}C.saveL();C.closeSheet();C.render();C.toast('Okay, fällt weg. Nichts stapelt sich.')},
  plN:()=>{const f=S.F[S.i];if(f.y==='write')saveTx();if(f.p&&S.F[S.i+1])S.F.splice(S.i+1,0,{y:'rest',sec:f.p});S.i++;draw()},
+ plVor:()=>{S.F=[{y:'train',w:workout(S.o)}];S.i=0;S.vor=1;draw()},
  plW2:()=>{S.F=S.F[0].w.map(s=>Object.assign({y:'step'},s));S.i=0;draw()},
  plSheet:d=>{const o=find(d.id),k=d.id.split(':')[2],dn=C.rec(k).done[d.id];C.openSheet(C.bh(esc(o.t))+'<p class="mute">'+C.nice(k)+(o.time?', '+o.time+' Uhr':'')+', '+o.min+' Minuten für '+TR[o.tr].n+'.</p>'+(dn||k<TODAY?'':'<label class="fld">Andere Uhrzeit<input type="time" id="plMv" value="'+(o.time||'')+'"></label>')+'<div class="stack2">'+(k===TODAY&&!dn?'<button class="btn pri wide" data-act="plGo2" data-id="'+esc(o.id)+'">'+ic('play')+' Los</button>':'')+(dn||k<TODAY?'':'<button class="btn wide" data-act="plMvS" data-id="'+esc(o.id)+'">Uhrzeit speichern</button><button class="linkbtn" data-act="skip" data-id="'+esc(o.id)+'">'+(k===TODAY?'Heute':'An diesem Tag')+' weglassen</button>')+'</div>')},
  plGo2:d=>{C.closeSheet();ACT.plGo(d)},
