@@ -52,7 +52,7 @@ const CH=[
  {id:'quitWhy',t:'multi',q:'Warum hast du jeweils aufgehört?',l:'Grund',if:A=>A.quitOften,o:['Keine Zeit','Keine Lust mehr','Zu schwer','Vergessen','Kein Ergebnis gesehen','Zu viel auf einmal'],other:1},
  {id:'helped',t:'long',q:'Was hat dir früher geholfen, dranzubleiben?',l:'Hilft dir'}]},
 
-{id:'ziele',n:'Deine Langzeitziele',min:10,goals:1,intro:'Jetzt kommen deine grossen Ziele, zum Beispiel Prüfungen oder Projekte. Für jedes Ziel stelle ich dir genaue Fragen. Daraus entstehen deine Countdowns, deine Tagesliste und deine Sätze.',qs:[
+{id:'ziele',n:'Deine Langzeitziele',min:10,goals:1,intro:'Jetzt kommen deine grossen Ziele, zum Beispiel Prüfungen oder Projekte. Für jedes Ziel stelle ich dir genaue Fragen. Daraus entstehen deine Countdowns und deine Sätze.',qs:[
  {id:'title',t:'text',q:(A,G,i)=>i?'Wie heisst dein nächstes Ziel?':'Wie heisst dein wichtigstes Ziel?',l:'Ziel',ph:'z.B. Englisch B2 First'},
  {id:'short',t:'text',q:'Kurzer Name für die Startseite',h:'Höchstens 12 Zeichen, damit er auf die Kachel passt.',max:12,ph:'z.B. B2'},
  {id:'area',t:'choice',q:G=>'Zu welchem Bereich gehört '+gname(G)+'?',o:AREAS},
@@ -66,7 +66,7 @@ const CH=[
  {id:'now',t:'slider',q:'Wie weit bist du heute?',min:0,max:100,step:5,unit:'%',def:0},
  {id:'did',t:'long',q:'Was hast du dafür schon gemacht?'},
  {id:'miles',t:'form',q:'Gibt es Zwischenziele auf dem Weg?',h:'Bis zu 3, mit Datum. Zum Beispiel eine Probeprüfung.',f:[{k:'m1',l:'Zwischenziel 1'},{k:'d1',l:'Datum',t:'date'},{k:'m2',l:'Zwischenziel 2'},{k:'d2',l:'Datum',t:'date'},{k:'m3',l:'Zwischenziel 3'},{k:'d3',l:'Datum',t:'date'}]},
- {id:'step',t:'text',q:'Was ist der kleinste Schritt, den du an einem normalen Tag machen kannst?',l:'Tagesschritt',h:'Dieser Schritt kommt in deine Tagesliste.',ph:'z.B. 15 Minuten Reading üben'},
+ {id:'step',t:'text',q:'Was ist der kleinste Schritt, den du an einem normalen Tag machen kannst?',l:'Tagesschritt',h:'Die App schlägt ihn dir als Routine vor.',ph:'z.B. 15 Minuten Reading üben'},
  {id:'hours',t:'num',q:'Wie viele Stunden pro Woche willst du investieren?',min:0,max:60,unit:'Std./Woche'},
  {id:'when',t:'choice',q:'Zu welcher Tageszeit arbeitest du am besten daran?',o:TIMES},
  {id:'inner',t:'text',q:'Was in dir könnte dich aufhalten?',ph:'z.B. Aufschieben, Zweifel, Müdigkeit'},
@@ -74,7 +74,7 @@ const CH=[
  {id:'ifthen',t:'form',q:'Dein Plan für diesen Moment:',h:'Ein Wenn-dann-Plan hilft nachweislich, dranzubleiben.',f:[{k:'w',l:'Wenn …',ph:'ich nach der Schule müde bin'},{k:'d',l:'dann …',ph:'mache ich nur 10 Minuten'}]},
  {id:'more',t:'choice',q:'Hast du noch ein Ziel?',if:(A,G,i)=>i<4,o:['Ja, noch ein Ziel','Nein, das sind alle'],keep:1}]},
 
-{id:'gewohnheiten',n:'Gewohnheiten und Tagesliste',min:7,intro:'Jetzt bauen wir deine Tagesliste: kleine Dinge, die du jeden Tag abhakst, und dein Minimum für schlechte Tage.',qs:[
+{id:'gewohnheiten',n:'Gewohnheiten',min:7,intro:'Hier geht es um deine Gewohnheiten. Die App schlägt sie dir unter Routinen vor. Übernommen wird nur, was du dort selbst auswählst.',qs:[
  {id:'habits',t:'multi',q:'Welche kleinen Dinge willst du jeden Tag abhaken?',l:'Tägliche Dinge',o:HABITS.map(h=>h.n),other:1,h:'Wähle lieber wenige, die du wirklich machst.'},
  {id:'habitAmt',t:'amounts',q:'Wie viel genau?',h:'So weisst du jeden Tag, wann es zählt.',if:A=>A.habits&&A.habits.length},
  {id:'quit',t:'text',q:'Was willst du dir abgewöhnen?',l:'Abgewöhnen',ph:'z.B. Handy im Bett'},
@@ -87,25 +87,19 @@ const CH=[
  {id:'morningNow',t:'long',q:'Wie sieht deine Morgenroutine heute aus?'},
  {id:'morningWant',t:'long',q:'Wie soll sie aussehen?'},
  {id:'eveningNow',t:'long',q:'Wie sieht deine Abendroutine heute aus?'},
- {id:'eveningWant',t:'long',q:'Wie soll sie aussehen?'},
- {id:'cap',t:'slider',q:'Wie viele Aufgaben pro Tag sind für dich realistisch?',l:'Aufgaben pro Tag',min:3,max:15,step:1,def:8,h:'Die App lernt später selbst, wie viel du wirklich schaffst.'},
- {id:'minimum',t:'multi',q:'Was ist dein Minimum an einem schlechten Tag?',l:'Minimum',h:'1 bis 2 Aufgaben, die immer gehen. Am Minimaltag zeigt die App nur diese.',o:'tasks'},
- {id:'weight',t:'choice',q:'Was soll am meisten Punkte geben?',l:'Mehr Punkte für',o:['Schritte für meine Ziele','Sport','Gewohnheiten','Alles gleich']}]},
+ {id:'eveningWant',t:'long',q:'Wie soll sie aussehen?'},]},
 
-{id:'woche',n:'Woche und Belastung',min:7,intro:'Hier geht es um deine Woche: wie voll sie ist, was dich stresst und was dir Energie gibt. Daraus berechnet die App deine Belastungsanzeige.',qs:[
+{id:'woche',n:'Woche und Belastung',min:7,intro:'Hier geht es um deine Woche: wie voll sie ist, was dich stresst und was dir Energie gibt. ',qs:[
  {id:'weekHours',t:'form',q:'Wie viele Stunden Schule oder Arbeit hast du an jedem Tag?',l:'Stunden pro Tag',f:DAYS.map((d,i)=>({k:'d'+i,l:WEEKDAYS[i],t:'num'}))},
  {id:'activities',t:'form',q:'Hast du noch einen Nebenjob, Verein oder Training?',f:[{k:'what',l:'Was?'},{k:'h',l:'Stunden pro Woche',t:'num'}]},
  {id:'exams',t:'long',q:'Gibt es Prüfungsphasen, die du schon kennst?',l:'Prüfungsphasen',h:'Mit ungefährem Datum.'},
  {id:'holidays',t:'long',q:'Wann hast du Ferien?',l:'Ferien'},
- {id:'lazy',t:'choice',q:'Welcher Tag soll dein lockerer Tag sein?',l:'Lockerer Tag',h:'An diesem Tag schlägt die App nur dein Minimum vor.',o:WEEKDAYS.concat(['Keiner'])},
  {id:'exhaust',t:'scale',q:'Wie erschöpft bist du nach einer normalen Woche?',l:'Erschöpfung',lo:'gar nicht',hi:'total kaputt'},
  {id:'pressure',t:'scale',q:'Wie viel Druck spürst du gerade?',l:'Druck',lo:'kein Druck',hi:'extrem'},
  {id:'signals',t:'multi',q:'Woran merkst du zuerst, dass es zu viel wird?',l:'Stress-Signale',o:['Ich schlafe schlecht','Ich bin gereizt','Kopfweh','Ich schiebe alles auf','Ich esse ungesund','Ich ziehe mich zurück'],other:1},
  {id:'calm',t:'long',q:'Was hilft dir, runterzukommen?',l:'Runterkommen'},
  {id:'recharge',t:'long',q:'Was lädt deine Batterie auf?',l:'Lädt auf'},
  {id:'drain',t:'long',q:'Was raubt dir am meisten Energie?',l:'Raubt Energie'},
- {id:'planTime',t:'time',q:'Um wie viel Uhr willst du am Sonntag deinen Wochen-Check-in machen?',l:'Check-in',def:'18:00'},
- {id:'lock',t:'choice',q:'Soll die App am Sonntagabend gesperrt sein, bis der Check-in gemacht ist?',o:['Ja, sperren bis erledigt','Nein, nur erinnern']},
  {id:'freeEvenings',t:'num',q:'Wie viele freie Abende pro Woche brauchst du?',l:'Freie Abende',min:0,max:7,unit:'Abende'}]},
 
 {id:'ticken',n:'Wie du tickst',min:6,intro:'Jetzt geht es darum, wie du funktionierst. So kann die App richtig mit dir reden und dich motivieren.',qs:[
@@ -132,13 +126,7 @@ const CH=[
  {id:'belief',t:'text',q:'Welcher Gedanke über dich bremst dich am meisten?',ph:'z.B. Ich bin nicht diszipliniert'},
  {id:'beliefNew',t:'text',q:'Was wäre ein glaubwürdiger Gegensatz dazu?',if:A=>A.belief,h:'Nicht übertreiben, er muss sich echt anfühlen. Zum Beispiel: «Ich werde jeden Tag ein bisschen disziplinierter.»'},
  {id:'sentPick',t:'pick',q:'Wähle deine 6 Sätze aus',h:'Die App hat sie aus deinen Antworten geschrieben. 6 sind schon gewählt: Tippe einen an, um ihn abzuwählen, und dann einen anderen, um zu tauschen.'},
- {id:'sentEdit',t:'sentEdit',q:'Passe deine Sätze an',h:'Ändere jedes Wort, bis der Satz für dich echt klingt.',if:A=>A.sentPick&&A.sentPick.length}]},
-
-{id:'skills',n:'Skills',min:2,intro:'Jede Woche zieht die App einen zufälligen Skill. Hier sagst du, was dich interessiert.',qs:[
- {id:'skillAreas',t:'multi',q:'Welche Bereiche interessieren dich?',l:'Skill-Bereiche',o:['Körper','Kopf und Lernen','Menschen','Praktisches','Kreatives','Geld']},
- {id:'skillWant',t:'text',q:'Was wolltest du schon lange mal lernen?',l:'Willst lernen'},
- {id:'skillNo',t:'text',q:'Was auf keinen Fall?',l:'Auf keinen Fall'},
- {id:'skillMin',t:'slider',q:'Wie viele Minuten pro Tag darf der Skill brauchen?',l:'Skill-Zeit',min:5,max:30,step:5,unit:'Min.',def:10}]}
+ {id:'sentEdit',t:'sentEdit',q:'Passe deine Sätze an',h:'Ändere jedes Wort, bis der Satz für dich echt klingt.',if:A=>A.sentPick&&A.sentPick.length}]}
 ];
 
 /* ---------- Satz-Vorschläge aus den Antworten ---------- */
@@ -314,7 +302,7 @@ function hub(welcome){
  $('ivTitle').innerHTML='<small>'+(welcome?'Willkommen':'Dein Profil')+'</small>Interview';
  const nDone=CH.filter(c=>P.done[c.id]).length;
  $('ivProg').style.width=(nDone/CH.length*100)+'%';$('ivBack').style.visibility='hidden';
- $('ivBody').innerHTML=(welcome?'<h2>Hallo! Damit die App dich wirklich kennt, stelle ich dir ein paar Fragen.</h2><p class="ivh">Es sind 8 Kapitel. Du musst nicht alles heute machen. Nach Kapitel 1 und 3 ist deine Startseite schon gefüllt. Danach fragt dich die App jeden Abend 1 bis 2 Kleinigkeiten und am Sonntag kommt dein Wochen-Check-in.</p>':'<p class="ivh">'+nDone+' von '+CH.length+' Kapiteln fertig. Tippe ein Kapitel an, um weiterzumachen oder Antworten zu ändern.</p>')+
+ $('ivBody').innerHTML=(welcome?'<h2>Hallo! Damit die App dich wirklich kennt, stelle ich dir ein paar Fragen.</h2><p class="ivh">Es sind 7 Kapitel. Du musst nicht alles heute machen.</p>':'<p class="ivh">'+nDone+' von '+CH.length+' Kapiteln fertig. Tippe ein Kapitel an, um weiterzumachen oder Antworten zu ändern.</p>')+
   '<div class="ivch">'+CH.map((c,i)=>{const d=P.done[c.id],p=P.pos[c.id];
    return '<button data-ch="'+i+'" class="'+(d?'done':'')+'"><b>'+(d?'✓':i+1)+'</b><span>'+esc(c.n)+'<small>'+(d?'Fertig · ändern':p?'Angefangen · weitermachen':'ca. '+c.min+' Min.')+'</small></span></button>'}).join('')+'</div>';
  const first=CH.findIndex(c=>!P.done[c.id]);
