@@ -560,22 +560,54 @@ async function loadCal(raw: string): Promise<{ text?: string; error?: string }> 
     return { error: "Der Kalender ist gerade nicht erreichbar." };
   }
 }
-async function calendars(db: any, uid: string, set: any) {
-  const k = "cal:" + uid, links = (await getKey(db, k)) || {};
-  if (set && typeof set === "object") {
-    for (const n of ["cal", "school"]) {
-      if (typeof set[n] !== "string") continue;
-      if (!set[n].trim()) delete links[n];
-      else {
-        const u = calUrl(set[n]);
-        if (!u) return { error: "Das ist kein gültiger Kalender-Link." };
-        links[n] = u;
-      }
-    }
-    await setKey(db, k, links);
+type Cal = { id: string; name: string; url: string };
+/** Beliebig viele Kalender (cals) und ein Stundenplan (school). Gespeichert wird nur, was wirklich ein Kalender ist. */
+async function calendars(db: any, uid: string, b: any) {
+  const k = "cal:" + uid, st = (await getKey(db, k)) || {};
+  // Ein Link aus der ersten Version wird zum ersten Eintrag der Liste
+  const cals: Cal[] = Array.isArray(st.cals) ? st.cals : st.cal ? [{ id: "cal", name: "", url: st.cal }] : [];
+  const out: any = { cals: [], added: [] };
+  const fresh: Record<string, { text?: string; error?: string }> = {};
+  let change = false;
+  if (typeof b.remove === "string") {
+    const i = cals.findIndex((c) => c.id === b.remove);
+    if (i >= 0) { cals.splice(i, 1); change = true; }
   }
-  const out: any = {};
-  await Promise.all(["cal", "school"].filter((n) => links[n]).map(async (n) => { out[n] = await loadCal(links[n]); }));
+  if (typeof b.links?.school === "string") {
+    if (!b.links.school.trim()) { delete st.school; change = true; }
+    else {
+      const u = calUrl(b.links.school);
+      if (!u) return { error: "Das ist kein gültiger Kalender-Link." };
+      const r = await loadCal(u);
+      if (r.error) return { error: r.error };
+      st.school = u;
+      fresh[u] = r;
+      change = true;
+    }
+  }
+  if (Array.isArray(b.add)) {
+    out.added = await Promise.all(b.add.slice(0, 20).map(async (a: any) => {
+      const u = calUrl(a?.url);
+      if (!u) return { error: "Das ist kein gültiger Kalender-Link." };
+      if (cals.some((c) => c.url === u)) return { error: "Dieser Kalender ist schon verbunden." };
+      if (cals.length >= 20) return { error: "Mehr als 20 Kalender gehen nicht." };
+      const c = { id: crypto.randomUUID().slice(0, 8), name: String(a?.name || "").trim().slice(0, 40), url: u };
+      cals.push(c); // gleich eintragen, damit derselbe Link nicht zweimal durchkommt
+      const r = await loadCal(u);
+      if (r.error) { cals.splice(cals.indexOf(c), 1); return { error: r.error }; }
+      fresh[u] = r;
+      change = true;
+      return { id: c.id };
+    }));
+  }
+  if (change) await setKey(db, k, st.school ? { cals, school: st.school } : { cals });
+  const read = (u: string) => fresh[u] ? Promise.resolve(fresh[u]) : loadCal(u);
+  const [list, school] = await Promise.all([
+    Promise.all(cals.map(async (c) => ({ id: c.id, name: c.name, ...(await read(c.url)) }))),
+    st.school ? read(st.school) : null,
+  ]);
+  out.cals = list;
+  if (school) out.school = school;
   return out;
 }
 
@@ -652,7 +684,7 @@ async function handler(req: Request) {
   if (body.action === "cal" || body.action === "polar") {
     const uid = await userId(db, req);
     if (!uid) return json({ error: "Nicht angemeldet" }, 401);
-    return json(body.action === "cal" ? await calendars(db, uid, body.links) : await polar(db, uid, body));
+    return json(body.action === "cal" ? await calendars(db, uid, body) : await polar(db, uid, body));
   }
 
   // Test-Mitteilung für den angemeldeten Benutzer

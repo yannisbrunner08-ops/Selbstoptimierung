@@ -20,7 +20,12 @@ const isPlan=id=>/^p:/.test(id);
 /* Kalender-Termine kommen vom iPhone (cal) und vom Stundenplan (school), beide gelesen in cal.js. */
 const src=n=>(X().cal||{})[n]||{},sch=()=>src('school');
 const hidden=t=>(X().hide||[]).includes(t.toLowerCase());
-const ext=k=>['cal','school'].flatMap(n=>(src(n).ev||[]).filter(e=>e.d===k&&!hidden(e.t)).map((e,i)=>({id:'c:'+n+':'+k+':'+i,k:'event',t:e.t,date:k,time:e.time,to:e.to,src:n,ex:e.ex,area:'frei'})));
+/* Steht derselbe Termin in zwei Kalendern oder schon von Hand in der App, zählt er nur einmal */
+const flat=t=>t.toLowerCase().replace(/[^a-z0-9äöüéèà]/g,''),twin=(a,b)=>{if((a.time||'')!==(b.time||''))return false;const x=flat(a.t),y=flat(b.t);return x===y||!!a.time&&Math.min(x.length,y.length)>3&&(x.includes(y)||y.includes(x))};
+function ext(k){
+ const have=C.items().filter(x=>x.k==='event'&&x.date===k||x.k==='fix'&&(x.wd||[]).includes(wdOf(k))&&!(x.from>k)&&!(x.until&&x.until<k)),out=[];
+ ['school','cal'].forEach(n=>(src(n).ev||[]).filter(e=>e.d===k).forEach((e,i)=>{if(hidden(e.t)||have.some(h=>twin(h,e))||out.some(h=>twin(h,e)))return;out.push({id:'c:'+n+':'+k+':'+i,k:'event',t:e.t,date:k,time:e.time,to:e.to,src:n,c:e.c,ex:e.ex,area:'frei'})}));
+ return out}
 const findExt=id=>ext(id.split(':')[2]).find(x=>x.id===id);
 const holiday=k=>(X().hol||[]).concat(sch().hol||[]).some(h=>k>=h[0]&&k<=h[1])||/ferien/i.test((C.L().wp[monday(k)]||{}).mode||'');
 const festive=k=>['12-24','12-25','12-26','12-31','01-01'].includes(k.slice(5));

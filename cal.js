@@ -63,4 +63,5 @@ function school(ics,from,to){
  /* Eine Pause unter 45 Minuten ist keine freie Zeit */
  for(const k in d)d[k]=d[k].sort((a,b)=>a[0]-b[0]).reduce((r,p)=>{const l=r[r.length-1];if(l&&p[0]-l[1]<45)l[1]=Math.max(l[1],p[1]);else r.push(p.slice());return r},[]);
  return {d,ev,hol}}
-return {parse,school,nice}})();
+const name=ics=>{const m=String(ics||'').replace(/\r\n?/g,'\n').replace(/\n[ \t]/g,'').match(/^X-WR-CALNAME(?:;[^:\n]*)?:(.+)$/m);return m?text(m[1]).slice(0,40):''};
+return {parse,school,nice,name}})();

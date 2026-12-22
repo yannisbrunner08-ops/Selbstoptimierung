@@ -24,7 +24,7 @@ Die Server-Funktion «push» liest `days[datum].list`, `learn.plans` und `learn.
 für heute und die nächsten 7 Tage. Dazu kommt `days[datum].tl`, der Tagesablauf für die Mitteilung am Morgen, und `learn.x.wo` (Woche steht schon).
 
 Die Funktion holt auch die verbundenen Kalender (`action: 'cal'`) und Polar (`action: 'polar'`, Rückkehr der Anmeldung per GET).
-Links, Schlüssel und Tokens liegen nur in der Tabelle `push_config` (`cal:<user>`, `polar:<user>`), die nur der Server lesen darf.
+Links, Schlüssel und Tokens liegen nur in der Tabelle `push_config` (`cal:<user>` mit `cals` als Liste und `school`, `polar:<user>`), die nur der Server lesen darf.
 
 Bei jeder Änderung an `app.js`, `app.css`, `cal.js`, `connect.js`, `coach.js`, `plans.js` oder `interview.js`: `?v=` in `index.html` und `sw.js` sowie `CACHE` in `sw.js` erhöhen.
 
