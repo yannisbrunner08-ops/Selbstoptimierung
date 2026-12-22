@@ -56,6 +56,7 @@ function school(ics,from,to){
  const d={},ev=[],hol=[];
  parse(ics,from,to).forEach(x=>{
   if(/nachpr[üu]f/i.test(x.t))return;
+  if(x.time>='17:00')return; /* Der Unterricht endet um 17 Uhr. Danach stehen im Stundenplan nur Nachprüfungen, oft ohne das Wort im Titel */
   if(!x.time&&/ferien|feiertag|unterrichtsfrei|schulfrei/i.test(x.t)){hol.push([x.d,x.d]);return}
   const ex=/pr[üu]fung|klausur|\btest\b/i.test(x.t);
   if(ex||!x.time)ev.push(Object.assign({},x,{t:nice(x.t)},ex?{ex:1}:{}));
