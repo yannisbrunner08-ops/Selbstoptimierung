@@ -47,7 +47,7 @@ function parse(ics,from,to){
   const len=x.e?span(x.s,x.e):x.m||(x.s.t?60:1440),days=x.s.t?1:Math.min(60,Math.max(1,Math.round(len/1440)));
   const ks=x.r&&!x.rid?repeat(x.s.d,x.r,add(from,-days),to).filter(k=>!x.ex.includes(k)&&!(moved[x.u]&&moved[x.u].has(k))):[x.s.d];
   ks.forEach(k=>{for(let i=0;i<days;i++){const d=add(k,i);if(d<from||d>to)continue;const o={d,t:(x.t||'Termin').slice(0,90)};
-   if(x.s.t){o.time=x.s.t;o.to=hm(Math.min(1439,mins(x.s.t)+Math.max(5,len)))}if(days>1)o.n=i+1;out.push(o)}})});
+   if(x.s.t){o.time=x.s.t;o.to=hm(Math.min(1439,mins(x.s.t)+Math.max(5,len)));if(mins(x.s.t)+len>1439)o.over=mins(x.s.t)+len}if(days>1)o.n=i+1;out.push(o)}})});
  return out.sort((a,b)=>a.d+(a.time||'')<b.d+(b.time||'')?-1:1)}
 /* Stundenplan: Lektionen werden zu besetzter Zeit, Prüfungen und Ferien einzeln. Nachprüfungen zählen nicht. */
 const FACH={DE:'Deutsch',FR:'Französisch',EN:'Englisch',MT:'Mathematik',WR:'Wirtschaft und Recht'};
