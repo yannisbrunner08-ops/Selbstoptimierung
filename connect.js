@@ -12,14 +12,25 @@ async function call(body){
 
 /* ---------- Kalender und Stundenplan ---------- */
 const FROM=add(TODAY,-1),TO=add(TODAY,42);
-function takeIcs(n,ics){
- const x=X(),r=n==='school'?Cal.school(ics,FROM,TO):{ev:Cal.parse(ics,FROM,TO).slice(0,400)};
- const old=JSON.stringify((x.cal||{})[n]||null);x.cal=Object.assign({},x.cal,{[n]:r});return JSON.stringify(r)!==old}
-const found=n=>{const c=(X().cal||{})[n];return c?n==='school'?pl(Object.keys(c.d||{}).length,'Schultag','Schultage')+' und '+pl(c.ev.filter(e=>e.ex).length,'Prüfung','Prüfungen')+' in den nächsten 6 Wochen':pl(new Set(c.ev.map(e=>e.d+e.t)).size,'Termin','Termine')+' in den nächsten 6 Wochen':''};
-async function getCal(links){
- const d=await call(links?{action:'cal',links}:{action:'cal'});if(d.error)return d.error;let err='',ch=false;
- for(const n of ['cal','school']){const s=d[n];if(!s)continue;if(s.error){if(!links||n in links)err=s.error}else if(s.text)ch=takeIcs(n,s.text)||ch}
- if(ch){C.saveL()}return err}
+const cals=()=>(X().cal||{}).list||[];
+const setCal=o=>{const x=X(),old=JSON.stringify(x.cal||{});x.cal=Object.assign({},x.cal,o);return JSON.stringify(x.cal)!==old};
+const evOf=(ics,id)=>Cal.parse(ics,FROM,TO).slice(0,400).map(e=>Object.assign(e,{c:id}));
+const evs=()=>((X().cal||{}).cal||{}).ev||[];
+const takeIcs=(n,ics)=>setCal({[n]:Cal.school(ics,FROM,TO)});
+/* Antwortet ein Kalender gerade nicht, bleiben seine letzten Termine stehen. Dateien bleiben immer. */
+function takeCals(l){
+ const files=cals().filter(c=>c.file),old=evs(),list=l.map(c=>{const was=cals().find(x=>x.id===c.id);return {id:c.id,name:c.name||c.text&&Cal.name(c.text)||was&&was.name||'Kalender',err:c.error||undefined}}).concat(files);
+ const ev=l.flatMap(c=>c.text?evOf(c.text,c.id):old.filter(e=>e.c===c.id||!e.c&&c.id==='cal')).concat(files.flatMap(f=>old.filter(e=>e.c===f.id)));
+ con().cal=l.length?1:files.length?2:undefined;return setCal({list,cal:{ev}})}
+const cnt=id=>new Set(evs().filter(e=>!id||e.c===id).map(e=>e.d+e.t+(e.time||''))).size;
+const found=n=>{const c=(X().cal||{})[n];return !c?'':n==='school'?pl(Object.keys(c.d||{}).length,'Schultag','Schultage')+' und '+pl(c.ev.filter(e=>e.ex).length,'Prüfung','Prüfungen')+' in den nächsten 6 Wochen':(cals().length>1?cals().length+' Kalender, ':'')+pl(cnt(),'Termin','Termine')+' in den nächsten 6 Wochen'};
+/* b: {add:[{url,name}]}, {remove:id} oder {links:{school}}. Ohne b wird nur aufgefrischt. */
+async function getCal(b){
+ const d=await call(Object.assign({action:'cal'},b));if(d.error)return d;
+ if(!d.cals&&b&&(b.add||b.remove))return {error:OLDFN};
+ const before=JSON.stringify(con());let ch=takeCals(d.cals||(d.cal?[Object.assign({id:'cal',name:''},d.cal)]:[]));
+ if(d.school){if(d.school.text)ch=takeIcs('school',d.school.text)||ch;else if(b&&b.links)return {error:d.school.error}}
+ if(ch||JSON.stringify(con())!==before)C.saveL();return d}
 
 /* ---------- Polar ---------- */
 const SP={RUNNING:'Laufen',STRENGTH_TRAINING:'Krafttraining',SOCCER:'Fussball',FOOTBALL:'Fussball',CYCLING:'Velo',WALKING:'Gehen',SWIMMING:'Schwimmen',TREADMILL_RUNNING:'Laufen auf dem Band',ROAD_RUNNING:'Laufen',TRAIL_RUNNING:'Laufen im Gelände',CORE:'Rumpftraining',HIKING:'Wandern'};
@@ -54,7 +65,7 @@ const fixes=()=>C.items().filter(x=>x.k==='fix');
 const fixT=x=>(x.wd||[]).map(d=>DN[d]).join(' und ')+(x.time?', '+x.time+(x.to?' bis '+x.to:'')+' Uhr':'')+(x.from&&x.from>TODAY?', ab '+C.nice(x.from):'')+(x.until?', bis '+C.nice(x.until):'');
 function card(){
  const c=con(),r=(i,t,s,a,on)=>'<div class="it"><span class="ico">'+ic(i)+'</span><button class="tx" data-act="'+a+'">'+t+'<small>'+esc(s)+'</small></button><span class="st'+(on?' on':'')+'">'+(on?'verbunden':'verbinden')+'</span></div>';
- return C.card('Verbindungen','einmal einrichten',r('cal','iPhone-Kalender',c.cal?found('cal'):'Deine Termine kommen von selbst in den Plan','conCal',c.cal)+r('brain','Stundenplan und Prüfungen',c.school?found('school'):'Abo aus schulNetz','conSchool',c.school)+r('gym','Polar Flow',c.polar==='ok'?'Training und Schlaf kommen von selbst':c.polar?'Noch nicht angemeldet':'Training und Schlaf','conPolar',c.polar==='ok'))
+ return C.card('Verbindungen','einmal einrichten',r('cal','Deine Kalender',c.cal?found('cal'):'Deine Termine kommen von selbst in den Plan','conCal',c.cal)+r('brain','Stundenplan und Prüfungen',c.school?found('school'):'Abo aus schulNetz','conSchool',c.school)+r('gym','Polar Flow',c.polar==='ok'?'Training und Schlaf kommen von selbst':c.polar?'Noch nicht angemeldet':'Training und Schlaf','conPolar',c.polar==='ok'))
  +C.card('Termine eintragen','so viele Zeilen du willst','<p class="mute small" style="margin-bottom:10px">Eine Zeile pro Termin, einmalig oder jede Woche. Du kannst auch eine ganze Liste einfügen.</p><form data-form="fixAdd"><textarea name="t" class="grow" rows="5" aria-label="Termine, eine Zeile pro Termin" placeholder="Jeden Dienstag 19 bis 20:30 Uhr Fussballtraining&#10;Match Samstag 14 Uhr&#10;12.1. 16:30 Zahnarzt"></textarea><button class="btn pri wide" style="margin-top:8px">Alle eintragen</button></form>'+mine())}
 /* Was schon eingetragen ist: zuerst jede Woche, dann die nächsten einzelnen Termine */
 let allEv=false;
@@ -63,11 +74,19 @@ const whenT=x=>x.k==='fix'?'Jeden '+fixT(x):x.k==='habit'?((x.days&&x.days.lengt
 function mine(){const f=fixes(),e=C.items().filter(x=>x.k==='event'&&x.date>=TODAY).sort((a,b)=>a.date+(a.time||'')<b.date+(b.time||'')?-1:1),n=allEv?e.length:6;
  return (f.length?'<div class="sec" style="margin-top:16px">Jede Woche</div>'+f.map(x=>line(x)).join(''):'')+(e.length?'<div class="sec" style="margin-top:16px">Einzelne Termine</div>'+e.slice(0,n).map(x=>line(x)).join('')+(e.length>n?'<button class="linkbtn" data-act="evAll">Alle '+e.length+' zeigen</button>':''):'')}
 const step=l=>'<ol class="pll" style="font-size:15.5px;margin:0 0 12px">'+l.map(x=>'<li>'+x+'</li>').join('')+'</ol>';
-function calSheet(n){
- const on=con()[n],sc=n==='school';
- C.openSheet(C.bh(sc?'Stundenplan und Prüfungen':'iPhone-Kalender')+(on?'<p class="mute">'+found(n)+'.</p>':'')+step(sc?['Melde dich auf der Webseite deiner Schule im Portal (schulNetz) an.','Scrolle auf der Startseite ganz nach unten. Dort steht das Stundenplan-Abo. Gib es frei und lass dir die E-Mail senden.','Kopiere den Link aus der E-Mail und füge ihn hier ein.']
-  :['Öffne auf dem iPhone die App Kalender und tippe unten auf «Kalender».','Tippe neben dem Kalender auf das kleine i und schalte «Öffentlicher Kalender» ein.','Tippe auf «Link teilen», dann auf «Kopieren», und füge ihn hier ein.'])
-  +'<form data-form="conLink" data-n="'+n+'"><input class="in" name="t" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Link einfügen" aria-label="Kalender-Link"><p class="small mute" style="margin-top:8px">Der Link geht direkt auf deinen Server. Er steht nicht im Code, und niemand sonst sieht ihn.</p><div class="stack2"><button class="btn pri wide">Verbinden</button></div></form><p class="msg" id="conMsg" role="status"></p><div class="stack2"><label class="btn wide">Lieber eine .ics-Datei wählen<input type="file" accept=".ics,text/calendar" data-ics="'+n+'" hidden></label>'+(on?'<button class="linkbtn" data-act="conOff" data-n="'+n+'">Verbindung trennen</button>':'')+'</div>')}
+const icsBtn=n=>'<label class="btn wide">Lieber eine .ics-Datei wählen<input type="file" accept=".ics,text/calendar" data-ics="'+n+'" hidden></label>';
+const PRIV='<p class="small mute" style="margin-top:8px">Der Link geht direkt auf deinen Server. Er steht nicht im Code, und niemand sonst sieht ihn.</p>';
+function schoolSheet(){const on=con().school;
+ C.openSheet(C.bh('Stundenplan und Prüfungen')+(on?'<p class="mute">'+found('school')+'.</p>':'')+step(['Melde dich auf der Webseite deiner Schule im Portal (schulNetz) an.','Scrolle auf der Startseite ganz nach unten. Dort steht das Stundenplan-Abo. Gib es frei und lass dir die E-Mail senden.','Kopiere den Link aus der E-Mail und füge ihn hier ein.'])
+  +'<form data-form="conLink"><input class="in" name="t" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Link einfügen" aria-label="Kalender-Link">'+PRIV+'<div class="stack2"><button class="btn pri wide">Verbinden</button></div></form><p class="msg" id="conMsg" role="status"></p><div class="stack2">'+icsBtn('school')+(on?'<button class="linkbtn" data-act="conOff">Verbindung trennen</button>':'')+'</div>')}
+/* Mehrere Kalender: Liste, darunter ein Feld für beliebig viele Links */
+function calSheet(text){
+ const l=cals();
+ C.openSheet(C.bh('Deine Kalender')+l.map(c=>'<div class="it"><span class="ico">'+ic('cal')+'</span><span class="tx">'+esc(c.name)+'<small>'+(c.err?esc(c.err)+' Ich zeige den letzten Stand.':pl(cnt(c.id),'Termin','Termine')+' in den nächsten 6 Wochen'+(c.file?' (Datei)':''))+'</small></span><button class="x" data-act="calDel" data-id="'+esc(c.id)+'" aria-label="'+esc(c.name)+' trennen">'+ic('x')+'</button></div>').join('')
+  +'<form data-form="calAdd"><label class="fld">'+(l.length?'Weitere Kalender':'Links zu deinen Kalendern')+'<textarea name="t" class="grow" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ein Link pro Zeile">'+esc(text||'')+'</textarea></label>'+PRIV+'<p class="msg" id="conMsg" role="status"></p><div class="stack2"><button class="btn pri wide">Verbinden</button></div></form>'
+  +'<details class="note" style="margin-top:12px"'+(l.length?'':' open')+'><summary>So bekommst du den Link: iCloud</summary>'+step(['Öffne auf dem iPhone die App Kalender und tippe unten auf «Kalender».','Tippe neben dem Kalender auf das kleine i und schalte «Öffentlicher Kalender» ein.','Tippe auf «Link teilen», dann auf «Kopieren».'])+'</details>'
+  +'<details class="note"><summary>So bekommst du den Link: Google</summary>'+step(['Öffne am PC calendar.google.com und klicke links beim Kalender auf die drei Punkte, dann auf «Einstellungen und Freigabe».','Scrolle zu «Kalender integrieren».','Kopiere «Privatadresse im iCal-Format». Die öffentliche Adresse geht nicht, solange der Kalender privat ist.'])+'</details>'
+  +'<p class="small mute">Verbinde nur deine eigenen Kalender. Polar-Kalender brauchst du nicht, deine Trainings kommen über Polar Flow. Gleiche Termine aus zwei Kalendern zählen nur einmal.</p><div class="stack2">'+icsBtn('cal')+'</div>')}
 const msg=(t,e)=>{if($('conMsg')){$('conMsg').textContent=t;$('conMsg').classList.toggle('err',!!e)}};
 const CB=()=>C.url+'/functions/v1/push';
 function polarSheet(){
@@ -76,7 +95,7 @@ function polarSheet(){
   :step(['Öffne <a class="tl" target="_blank" rel="noopener" href="https://admin.polaraccesslink.com">admin.polaraccesslink.com</a> und melde dich mit deinem Polar-Konto an.','Erstelle dort einen Client. Der Name ist egal. Bei der Rückkehr-Adresse (Redirect URL) fügst du die Adresse hier unten ein.','Kopiere «Client ID» und «Client Secret» in die beiden Felder.'])
   +'<button class="btn wide" data-act="polCopy">Rückkehr-Adresse kopieren</button><form data-form="polar"><label class="fld">Client ID<input class="in" name="id" autocomplete="off" autocapitalize="off" spellcheck="false"></label><label class="fld">Client Secret<input class="in" name="secret" type="password" autocomplete="off"></label><div class="stack2"><button class="btn pri wide">Weiter zur Anmeldung bei Polar</button></div></form><p class="msg" id="conMsg" role="status"></p><div id="polGo"></div>'))}
 /* Ein Termin aus dem Kalender: beachten oder nicht */
-function extSheet(id){const x=coach.findExt(id);if(!x)return;C.openSheet(C.bh(esc(x.t))+'<p class="mute">'+C.nice(x.date)+(x.time?', '+x.time+' bis '+x.to+' Uhr':'')+'. Kommt aus '+(x.src==='school'?'deinem Stundenplan':'deinem iPhone-Kalender')+'. Ändern kannst du ihn dort.</p><div class="stack2"><button class="btn wide" data-act="extHide" data-t="'+esc(x.t)+'">Termine mit diesem Namen nicht beachten</button><button class="linkbtn" data-act="close">Schliessen</button></div>')}
+function extSheet(id){const x=coach.findExt(id);if(!x)return;C.openSheet(C.bh(esc(x.t))+'<p class="mute">'+C.nice(x.date)+(x.time?', '+x.time+' bis '+x.to+' Uhr':'')+'. Kommt aus '+(x.src==='school'?'deinem Stundenplan':'deinem Kalender'+(cals().find(c=>c.id===x.c)?' «'+esc(cals().find(c=>c.id===x.c).name)+'»':''))+'. Ändern kannst du ihn dort.</p><div class="stack2"><button class="btn wide" data-act="extHide" data-t="'+esc(x.t)+'">Termine mit diesem Namen nicht beachten</button><button class="linkbtn" data-act="close">Schliessen</button></div>')}
 
 /* ---------- Sonntag: die neue Woche in zwei Minuten ---------- */
 const due=()=>{const m=WD===6&&C.hour()>=12?add(MON,7):WD===0?MON:null;return m&&!(X().wo||{})[m]?m:null};
@@ -115,8 +134,11 @@ function result(){const r=last1;C.openSheet(C.bh(r.neu.length?pl(r.neu.length,'T
 const pill=()=>{const m=due();return m?'<section class="card nowc"><h2>'+(m>MON?'Nächste Woche':'Diese Woche')+' in 2 Minuten</h2><p class="mute" style="margin:6px 0 12px">Sag mir kurz, was Festes ansteht. Den Rest plane ich.</p><button class="btn pri wide" data-act="sun">Woche bauen</button></section>':''};
 
 const ACT={
- conCal:()=>calSheet('cal'),conSchool:()=>calSheet('school'),conPolar:()=>polarSheet(),
- conOff:async d=>{if(con()[d.n]===1){const e=await getCal({[d.n]:''});if(e){msg(e,1);return}}const x=X();delete x.con[d.n];if(x.cal)delete x.cal[d.n];C.saveL();C.closeSheet();C.render();C.toast('Getrennt.')},
+ conCal:()=>calSheet(),conSchool:()=>schoolSheet(),conPolar:()=>polarSheet(),
+ conOff:async()=>{if(con().school===1){const d=await getCal({links:{school:''}});if(d.error){msg(d.error,1);return}}const x=X();delete x.con.school;if(x.cal)delete x.cal.school;C.saveL();C.closeSheet();C.render();C.toast('Getrennt.')},
+ calDel:async(d,b)=>{const c=cals().find(x=>x.id===d.id);if(!c)return;if(!b.dataset.sure){b.dataset.sure=1;msg('Tippe nochmals auf das Kreuz, um «'+c.name+'» zu trennen.');return}
+  if(c.file){const list=cals().filter(x=>x!==c);setCal({list,cal:{ev:evs().filter(e=>e.c!==c.id)}});if(!list.length)delete con().cal;C.saveL()}else{msg('Einen Moment…');const r=await getCal({remove:c.id});if(r.error){msg(r.error,1);return}}
+  C.render();calSheet();C.toast('«'+c.name+'» ist getrennt.')},
  polCopy:async()=>{try{await navigator.clipboard.writeText(CB());C.toast('Kopiert.')}catch(e){msg(CB())}},
  polNow:async()=>{msg('Einen Moment…');const d=await getPolar();if(d.error)msg(d.error,1);else if(d.state!=='ok')polarSheet();else{msg(d.new?'Neue Daten sind da.':'Alles aktuell.');C.soft()}},
  polOff:async()=>{const d=await getPolar({off:1});if(d.error){msg(d.error,1);return}C.closeSheet();C.render();C.toast('Getrennt.')},
@@ -130,15 +152,19 @@ const ACT={
 const FORM={
  fixAdd:f=>{const t=new FormData(f).get('t');if(!t.trim())return;last1=take(t,null,1);C.saveL();C.render();result()},
  fixBad:f=>{const r=take(new FormData(f).get('t'),null,1);last1={neu:last1.neu.concat(r.neu),bad:r.bad,old:last1.old+r.old};C.saveL();C.render();result()},
- conLink:async f=>{const n=f.dataset.n,t=new FormData(f).get('t').trim();if(!t)return msg('Füge zuerst den Link ein.',1);msg('Ich lese den Kalender…');
-  const e=await getCal({[n]:t});if(e){msg(e,1);return}con()[n]=1;C.saveL();C.closeSheet();C.render();C.toast('Verbunden: '+found(n)+'.')},
+ conLink:async f=>{const t=new FormData(f).get('t').trim();if(!t)return msg('Füge zuerst den Link ein.',1);msg('Ich lese den Stundenplan…');
+  const d=await getCal({links:{school:t}});if(d.error){msg(d.error,1);return}con().school=1;C.saveL();C.closeSheet();C.render();C.toast('Verbunden: '+found('school')+'.')},
+ calAdd:async f=>{const t=new FormData(f).get('t'),l=[...new Set(t.match(/(?:webcals?|https?):\/\/[^\s<>"]+/gi)||[])];if(!l.length)return msg(t.trim()?'Darin ist kein Link. Er beginnt mit webcal:// oder https://.':'Füge zuerst einen Link ein.',1);msg(l.length>1?'Ich lese '+l.length+' Kalender…':'Ich lese den Kalender…');
+  const d=await getCal({add:l.map(url=>({url}))});if(d.error){msg(d.error,1);return}
+  const bad=l.map((u,i)=>[u,(d.added[i]||{}).error]).filter(x=>x[1]),ok=l.length-bad.length;C.render();calSheet(bad.map(x=>x[0]).join('\n'));
+  if(bad.length)msg((ok?pl(ok,'Kalender','Kalender')+' verbunden. ':'')+(bad.length===1?'Dieser Link ging nicht: ':'Diese '+bad.length+' Links gingen nicht: ')+[...new Set(bad.map(x=>x[1]))].join(' '),1);else C.toast(pl(ok,'Kalender','Kalender')+' verbunden.')},
  polar:async f=>{const d=new FormData(f),id=d.get('id').trim(),secret=d.get('secret').trim();if(!id||!secret)return msg('Beide Felder braucht es.',1);msg('Einen Moment…');
   const r=await getPolar({id,secret,login:1});if(r.error||!/^https:\/\/flow\.polar\.com\//.test(r.url||'')){msg(r.error||'Das hat nicht geklappt.',1);return}
   msg('Tippe jetzt auf den Knopf und erlaube den Zugriff. Danach kommst du zurück.');$('polGo').innerHTML='<a class="btn pri wide" style="text-decoration:none" href="'+esc(r.url)+'">Bei Polar anmelden</a>'}};
 document.addEventListener('change',async e=>{const n=e.target.dataset&&e.target.dataset.ics,f=n&&e.target.files[0];if(!f)return;
- const t=await f.text();if(!/^\s*\uFEFF?BEGIN:VCALENDAR/.test(t)){msg('Das ist keine Kalender-Datei.',1);return}takeIcs(n,t);con()[n]=2;C.saveL();C.closeSheet();C.render();C.toast('Gelesen: '+found(n)+'.')});
+ const t=await f.text();if(!/^\s*\uFEFF?BEGIN:VCALENDAR/.test(t)){msg('Das ist keine Kalender-Datei.',1);return}if(n==='school'){takeIcs(n,t);con().school=2}else{const id='f'+Date.now().toString(36);setCal({list:cals().concat({id,name:Cal.name(t)||f.name.replace(/\.ics$/i,''),file:1}),cal:{ev:evs().concat(evOf(t,id))}});con().cal=con().cal||2}C.saveL();C.closeSheet();C.render();C.toast('Gelesen: '+found(n)+'.')});
 /* Das Feld wächst mit den Zeilen */
 document.addEventListener('input',e=>{const t=e.target;if(t.classList&&t.classList.contains('grow')){t.style.height='auto';t.style.height=Math.min(t.scrollHeight+2,innerHeight*.6)+'px'}});
 /* Rückkehr von der Anmeldung bei Polar */
 const back=h=>{const m={ok:'Polar ist verbunden.',abgelaufen:'Die Anmeldung hat zu lange gedauert. Versuch es nochmals.',zustimmung:'Polar braucht noch deine Zustimmung. Bestätige sie im Polar-Konto und versuch es nochmals.',fehler:'Polar hat die Anmeldung abgelehnt. Prüfe Client ID und Secret.'}[h];if(!m)return;C.toast(m);if(h==='ok'){con().polar='ok';C.saveL()}};
-return {ACT,FORM,card,refresh,extSheet,pill,back,sunday,hiddenN:()=>(X().hide||[]).length,takePolar,takeIcs}};
+return {ACT,FORM,card,refresh,extSheet,pill,back,sunday,hiddenN:()=>(X().hide||[]).length,takePolar}};
