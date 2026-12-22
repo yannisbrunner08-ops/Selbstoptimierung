@@ -201,3 +201,17 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 .mxr{grid-template-columns:300px 1fr;align-items:center}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Coach */
+.nowc{border-color:color-mix(in srgb,var(--a2) 55%,var(--line))}.nowc h2{font-size:22px;line-height:1.2;font-weight:650}
+.nw{display:flex;gap:14px;align-items:center}.nw .ico{flex:none}.go1{margin-top:14px;min-height:56px;font-size:18px}
+.gap{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:14px}.gap span{grid-column:1/-1}.gap .btn{padding:0;min-height:44px;font-size:14px;justify-content:center}
+.tl{color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:0 6px}
+.gt h2{font-size:18px;font-weight:650;line-height:1.25}.sc{display:grid;grid-template-columns:96px 1fr 1fr;gap:8px;align-items:center;margin-top:8px}.sc.h{grid-template-columns:1fr 1fr}.sc input{width:100%;min-width:0;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-height:46px;font-size:16px;color:var(--ink)}
+.plh{font-size:26px!important;line-height:1.25}.plb{font-size:17px;line-height:1.45;color:var(--mute);margin:0 0 14px}.plb b{color:var(--ink)}.pll{padding-left:22px;display:grid;gap:12px;font-size:17px}
+.plr .clock{font-size:min(24vw,120px);text-align:center;margin:14px 0}.plr .wide{width:100%;justify-content:center}.plr a.btn{display:flex;align-items:center;gap:8px;text-decoration:none}
+.plr .opt{text-align:left;width:100%;font-size:17px}.opt.ri{background:#2f7d4f;color:#fff}.opt.wr{background:#a8322a;color:#fff}
+.note{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px;font-size:15.5px}.note summary{font-weight:650;min-height:28px}.note .btn{margin-top:10px}
+.fb{border-radius:14px;padding:13px 15px;margin-top:14px;font-size:16px;border:1px solid var(--line);background:var(--card2)}.fb b{display:inline}.fb>b{display:block;margin-bottom:3px}.fb.ok{border-left:5px solid #3f9a63}.fb.no{border-left:5px solid #c8493f}.fb mark{background:#a8322a;color:#fff;border-radius:4px;padding:0 4px}
+.ivbig.ok{background:#2f7d4f;color:#fff}
+@media(min-width:960px){.gt{grid-template-columns:repeat(3,1fr)}.ev.p{border-left-color:var(--a2)}.col .ev.p{font-size:12px;line-height:1.15;padding:2px 6px}}
