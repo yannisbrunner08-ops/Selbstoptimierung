@@ -1,5 +1,5 @@
 /* Selbstoptimierung 2.0
-   Grundsatz: In der App steht nur, was Yannis selbst eingetragen oder ausgewählt hat.
+   Grundsatz: Die App plant selbst (coach.js) und alles gehört zu einem Ziel. Eigene Einträge kommen dazu.
    Daten: DB.days[datum] (abgehakt, Energie, Schlaf, Fokus, Journal), DB.learn.x.items (Aufgaben,
    Termine, Routinen, Wochenziele, Zähler, Sparziele), DB.profile (Interview, Ziele, Sätze).
    Der Server für die Mitteilungen liest days[..].list, learn.plans und learn.wp (siehe serverSnapshot). */
@@ -28,7 +28,7 @@ cal:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16
 goal:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',pen:'<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',grid:'<rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/>',
 plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',ok:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',star:'<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z"/>',
 me:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/>',play:'<path d="M8 5l11 7-11 7z"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',left:'<path d="M15 6l-6 6 6 6"/>',right:'<path d="M9 6l6 6-6 6"/>',
-book:'<path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"/>',gym:'<path d="M7 7v10M4 9v6M17 7v10M20 9v6M7 12h10"/>',drop:'<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>',moon:'<path d="M20 14A8.5 8.5 0 0 1 10 4a8.5 8.5 0 1 0 10 10z"/>',
+book:'<path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"/>',car:'<path d="M4 16v-4l2-6h12l2 6v4zM4 12h16M7 16v3M17 16v3M7.5 14h.01M16.5 14h.01"/>',gym:'<path d="M7 7v10M4 9v6M17 7v10M20 9v6M7 12h10"/>',drop:'<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>',moon:'<path d="M20 14A8.5 8.5 0 0 1 10 4a8.5 8.5 0 1 0 10 10z"/>',
 phone:'<rect x="7" y="2" width="10" height="20" rx="3"/><path d="M11 18h2"/>',brain:'<path d="M3 9l9-5 9 5-9 5zM7 11.5V16c3 2.5 7 2.5 10 0v-4.5"/>',coin:'<circle cx="12" cy="12" r="9"/><path d="M15 9c-1-1.5-6-1.5-6 .7 0 2.6 6 1.8 6 4.6 0 2.3-5 2.2-6 .5M12 6v12"/>',people:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-4 3.500-6 6.500-6s6 2 6.500 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3.200 2.500 3.500 5"/>',leaf:'<path d="M5 19C5 9 11 5 20 4c0 9-4 15-13 15M5 19c2-5 5-8 9-10"/>',fire:'<path d="M12 2c1 4 5 5.500 5 11a5 5 0 0 1-10 0c0-2.500 1.200-4 2.500-5 .2 2 1 3 2 3.200C11 8.500 11.500 5 12 2z"/>'};
 const ic=n=>'<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+(IC[n]||IC.ok)+'</svg>';
 
@@ -59,9 +59,11 @@ const saveP=()=>{P.u=Date.now();persist()};
 const saveDay=k=>{const r=day(k);r.u=cr.u=Date.now();serverSnapshot();persist()};
 const A=()=>P.a;
 const items=()=>Object.values(L.x.items).filter(x=>!x.del);
-const it=id=>L.x.items[id];
+const it=id=>coach.isPlan(id)?coach.find(id):L.x.items[id];
 const put=o=>{o.u=Date.now();o.c=o.c||TODAY;L.x.items[o.id]=o;return o};
 const goals=()=>P.goals.filter(g=>g.title);
+
+const coach=Coach({$,esc,pad,add,diff,wdOf,monday,TODAY,clamp,pl,ic,DL,nice:k=>nice(k),DB:()=>DB,L:()=>L,P:()=>P,rec,day,goals,items,eventsOn:k=>eventsOn(k),todosOn:k=>todosOn(k),energy:k=>energy(k),card:(...a)=>card(...a),bh:t=>bh(t),openSheet:h=>openSheet(h),closeSheet:()=>closeSheet(),setDone:(...a)=>setDone(...a),saveL,saveDay,render:()=>render(),toast:m=>toast(m)});
 
 /* Übernahme aus der alten App: nur, was er selbst geschrieben hat (Muss-Aufgaben, Termine dieser Woche).
    Die automatisch erzeugten Aufgaben (Lippenlesen usw.) kommen nicht mehr vor. */
@@ -81,26 +83,28 @@ const eventsOn=k=>items().filter(x=>x.k==='event'&&x.date===k).sort((a,b)=>(a.ti
 const isDone=(x,k)=>x.k==='todo'||x.k==='wg'?!!x.done:!!rec(k).done[x.id];
 const late=()=>items().filter(x=>x.k==='todo'&&!x.done&&x.date&&x.date<TODAY);
 function stat(k){
- const t=todosOn(k).concat(habitsOn(k));
+ const t=todosOn(k).concat(habitsOn(k),planOn(k));
  if(!t.length)return {d:0,n:0}; /* Tage aus der alten App: die automatischen Aufgaben zählen hier nicht */
  return {d:t.filter(x=>isDone(x,k)).length,n:t.length}}
+const planOn=k=>coach.planOn(k);
 const pct=s=>s.n?Math.round(s.d/s.n*100):0;
 const count=k=>Object.keys(rec(k).done||{}).length;
 const energy=k=>{const r=rec(k);return r.en!=null?r.en:L.ev[k]&&L.ev[k].energy?L.ev[k].energy*10:null};
 
 /* Für die Mitteilungen: Der Server kennt nur days[..].list, learn.plans und learn.wp. */
 function serverSnapshot(){
- const min=L.x.items;
- for(const k in DB.days)if(k<TODAY&&DB.days[k].list){const l=DB.days[k].list;if(l.some(t=>!min[t.id]||min[t.id].del))DB.days[k].list=l.filter(t=>min[t.id]&&!min[t.id].del)}
- for(let i=0;i<8;i++){const k=add(TODAY,i),l=todosOn(k).concat(habitsOn(k));
+ const live=t=>coach.isPlan(t.id)||L.x.items[t.id]&&!L.x.items[t.id].del;
+ for(const k in DB.days)if(k<TODAY&&DB.days[k].list){const l=DB.days[k].list;if(l.some(t=>!live(t)))DB.days[k].list=l.filter(live)}
+ for(const id in L.plans)if(coach.isPlan(id))delete L.plans[id];
+ for(let i=0;i<8;i++){const k=add(TODAY,i),l=todosOn(k).concat(habitsOn(k),planOn(k));
   if(!l.length&&!DB.days[k])continue;
-  const r=day(k);r.list=l.map(x=>({id:x.id,t:x.t,p:x.flag?3:1,g:x.flag?'Ziele':AREAS[x.area]?AREAS[x.area].n:''}));
+  const r=day(k);r.list=l.map(x=>({id:x.id,t:x.t,p:x.flag?3:x.k==='plan'?2:1,g:x.flag||x.k==='plan'?'Ziele':AREAS[x.area]?AREAS[x.area].n:''}));
   if(i===0){const s=stat(k);r.g=s.d;r.m=s.n;r.n=s.d}
   const top=l.find(x=>x.flag&&!isDone(x,k));r.one=top?top.id:null;
   l.forEach(x=>{if(x.time)L.plans[x.id]='es '+x.time+' ist';else delete L.plans[x.id]})}
  for(const m of [MON,add(MON,7)]){const w=L.wp[m]=L.wp[m]||{},ter={};
   for(let i=0;i<7;i++){const e=eventsOn(add(m,i)).filter(x=>x.time);if(e.length)ter[i]=e.map(x=>x.time+' '+x.t.replace(/[;,\n]/g,' ')).join('\n')}
-  w.ter=ter;w.must=[]}}
+  w.ter=ter;w.must=[];if(coach.holiday(add(m,2)))w.mode='Ferien'}}
 
 /* ---------- «Kopf leeren»: einen Satz verstehen (Tag, Uhrzeit, Termin oder Routine) ---------- */
 function parse(text){
@@ -157,7 +161,7 @@ const ring=(p,cls,txt)=>'<div class="ring '+(cls||'')+'"><svg viewBox="0 0 100 1
 const card=(title,right,body,cls,attr)=>'<section class="card '+(cls||'')+'"'+(attr||'')+'>'+(title?'<div class="ct"><b>'+title+'</b><span>'+(right||'')+'</span></div>':'')+body+'</section>';
 const chk=(x,k,round)=>{const d=isDone(x,k);return '<button class="ck'+(round?' r':'')+(d?' on':'')+'" data-act="done" data-id="'+esc(x.id)+'" data-k="'+k+'" aria-pressed="'+d+'" aria-label="'+esc(x.t)+' abhaken">'+ic('ok')+'</button>'};
 const meta=x=>[x.time?x.time+' Uhr':'',AREAS[x.area]?AREAS[x.area].n:''].filter(Boolean).join(' · ');
-const row=(x,k)=>x.k==='event'?'<div class="it"><span class="clk">'+ic('clock')+'</span><button class="tx" data-act="edit" data-id="'+esc(x.id)+'">'+esc(x.t)+'<small>'+(x.time?x.time+' Uhr · ':'')+'Termin</small></button></div>'
+const row=(x,k)=>x.k==='plan'?'<div class="it pln'+(isDone(x,k)?' done':'')+'">'+chk(x,k)+'<button class="tx" data-act="edit" data-id="'+esc(x.id)+'">'+esc(x.t)+'<small>'+(x.time?x.time+' Uhr · ':'')+x.min+' Min. · '+coach.TR[x.tr].n+'</small></button><span class="ico">'+ic(coach.TR[x.tr].i)+'</span></div>':x.k==='event'?'<div class="it"><span class="clk">'+ic('clock')+'</span><button class="tx" data-act="edit" data-id="'+esc(x.id)+'">'+esc(x.t)+'<small>'+(x.time?x.time+' Uhr · ':'')+'Termin</small></button></div>'
  :'<div class="it'+(isDone(x,k)?' done':'')+'">'+chk(x,k)+'<button class="tx" data-act="edit" data-id="'+esc(x.id)+'">'+esc(x.t)+'<small>'+meta(x)+'</small></button>'+(x.k==='todo'?'<button class="star'+(x.flag?' on':'')+'" data-act="flag" data-id="'+esc(x.id)+'" aria-pressed="'+!!x.flag+'" aria-label="Wichtig: '+esc(x.t)+'">'+ic('star')+'</button>':'')+'</div>';
 const headline=(sub,a,b)=>'<header class="head"><h1><span class="sub">'+esc(sub)+'</span>'+esc(a)+' <span>'+esc(b||'')+'</span></h1><button class="icb" data-act="focus" aria-label="Fokus-Timer">'+ic('play')+'</button><button class="icb" data-act="me" aria-label="Profil und Einstellungen">'+ic('me')+'</button></header>';
 const last7=()=>[6,5,4,3,2,1,0].map(i=>add(TODAY,-i));
@@ -179,18 +183,18 @@ function vHeute(){
   +TODAY.slice(8)<=3&&count2(add(TODAY.slice(0,8)+'01',-1).slice(0,7))?'<button class="pill" data-act="wrap"><span>Dein '+mid(add(TODAY.slice(0,8)+'01',-1)).toLocaleDateString('de-CH',{month:'long'})+' im Rückblick</span>'+ic('arrow')+'</button>':''].join('');
  const dump=card('Kopf leeren','ein Gedanke pro Zeile','<textarea id="dump" rows="3" aria-label="Kopf leeren" placeholder="Mathe lernen morgen 16 Uhr&#10;Zahnarzt Dienstag 14:30&#10;Training jeden Montag 18 Uhr"></textarea><div class="row" style="margin-top:10px"><span class="small mute sp">Tipp: Mit dem Mikrofon auf der Tastatur kannst du einfach reden.</span><button class="btn pri" data-act="sort">Sortieren '+ic('arrow')+'</button></div>');
  const en=energy(TODAY),enc=card('Energie','<b class="num" style="font-size:26px" id="enN">'+(en==null?'–':en+'%')+'</b>','<p class="mute" id="enT">'+(en==null?'Wie viel steckt heute in dir?':enText(en))+'</p><input type="range" id="en" min="0" max="100" step="5" value="'+(en==null?50:en)+'" aria-label="Energie heute">');
- const per=h<12?'m':h<18?'n':'a',all=E.concat(T);
+ const pn=planOn(TODAY),per=h<12?'m':h<18?'n':'a',all=E.concat(T,pn);
  const sec=[['m','Morgen'],['n','Nachmittag'],['a','Abend'],['x','Irgendwann heute']].map(([p,n])=>{const l=all.filter(x=>perOf(x)===p).sort((a,b)=>(a.time||'99')<(b.time||'99')?-1:(a.time||'99')>(b.time||'99')?1:(b.flag?1:0)-(a.flag?1:0));
   return l.length?'<div class="sec">'+n+(p===per?' <i>Jetzt</i>':'')+'</div>'+l.map(x=>row(x,TODAY)).join(''):''}).join('');
  const plan=card('Dein Tag',s.n?s.d+' von '+s.n:'',(sec||'<p class="empty">Noch nichts geplant. Was ist heute wirklich wichtig?</p>')+'<form data-form="quick" class="row" style="margin-top:12px;flex-wrap:nowrap"><input class="in" name="t" placeholder="Neue Aufgabe" aria-label="Neue Aufgabe" maxlength="120" autocomplete="off" enterkeyhint="done"><button class="btn pri" aria-label="Hinzufügen">'+ic('plus')+'</button></form>'+(T.length>1&&!T.some(x=>x.flag)?'<p class="small mute" style="margin-top:10px">Tippe auf einen Stern bei höchstens drei Aufgaben. Diese kommen zuerst.</p>':''));
  const ks=last7(),sl=ks.map(k=>rec(k).sl||null),wat=H.find(x=>/wasser|trink/i.test(x.t)&&x.target);
- const hab=card('Routinen',H.length?H.filter(x=>isDone(x,TODAY)).length+' von '+H.length:'',H.length?H.filter(x=>x!==wat).map(x=>habRow(x)).join(''):'<p class="empty">Du hast noch keine Routinen. Wähle zwei oder drei, die dir wirklich etwas bringen.</p><button class="btn pri" data-act="go" data-v="routinen">Routinen wählen</button>');
+ const hab=!H.length?'':card('Routinen',H.length?H.filter(x=>isDone(x,TODAY)).length+' von '+H.length:'',H.filter(x=>x!==wat).map(x=>habRow(x)).join(''));
  const sleep=card('Schlaf','','<div class="row" style="flex-wrap:nowrap;margin-bottom:12px"><span class="num big sp">'+(r.sl!=null?String(r.sl).replace('.',','):'–')+'<small> Std.</small></span><span class="step"><button data-act="sleep" data-d="-0.5" aria-label="Weniger Schlaf">'+ic('minus')+'</button><button class="p" data-act="sleep" data-d="0.5" aria-label="Mehr Schlaf">'+ic('plus')+'</button></span></div>'+sbar(sl,10,ks,' Std.'));
  const w=wat?card('Wasser','','<div class="row" style="flex-wrap:nowrap;gap:14px"><div class="glass"><i style="height:'+clamp((r.cnt&&r.cnt[wat.id]||0)/wat.target*100,0,100)+'%"></i></div><div class="sp"><div class="num big">'+(r.cnt&&r.cnt[wat.id]||0)+'<small> / '+wat.target+'</small></div></div>'+stepper(wat)+'</div>'):'';
  const line=card('Ein Satz zum Tag','','<textarea id="line" rows="2" aria-label="Ein Satz zum Tag" placeholder="Was willst du von heute behalten?">'+esc(r.j&&r.j.line||'')+'</textarea>');
  const a=s.n===0?(h<11?'Guten Morgen':h<18?'Hallo':'Guten Abend')+nm+'.':s.d?(s.d===1?'Eine Sache erledigt.':s.d+' Sachen erledigt.'):'Los geht’s'+nm+'.';
  const b=s.n===0?'Der Tag gehört dir.':open?(open===1?'Eine ist noch offen.':open+' sind noch offen.'):'Alles geschafft.';
- return headline(fmtD(TODAY,{weekday:'long',day:'numeric',month:'long'}),a,b)+'<div class="grid g3"><div class="grid"><div class="grid o1">'+hero+pills+'</div><div class="grid o5">'+aff+enc+'</div></div><div class="grid"><div class="o2">'+plan+'</div><div class="o4">'+dump+'</div></div><div class="grid"><div class="grid o3">'+hab+w+'</div><div class="grid o6">'+sleep+line+'</div></div></div>'}
+ return headline(fmtD(TODAY,{weekday:'long',day:'numeric',month:'long'}),a,b)+'<div class="grid g3"><div class="grid"><div class="grid o1">'+coach.now()+hero+pills+'</div><div class="grid o5">'+aff+enc+'</div></div><div class="grid"><div class="o2">'+plan+'</div><div class="o4">'+dump+'</div></div><div class="grid"><div class="grid o3">'+hab+w+'</div><div class="grid o6">'+sleep+line+'</div></div></div>'}
 const stepper=x=>'<span class="step"><button data-act="cnt" data-id="'+esc(x.id)+'" data-d="-1" aria-label="Eins weniger">'+ic('minus')+'</button><button class="p" data-act="cnt" data-id="'+esc(x.id)+'" data-d="1" aria-label="Eins mehr">'+ic('plus')+'</button></span>';
 function habRow(x){const r=rec(TODAY),c=r.cnt&&r.cnt[x.id]||0,d=isDone(x,TODAY);
  return '<div class="it"><span class="ico">'+ic(x.icon||icFor(x.t))+'</span><button class="tx" data-act="edit" data-id="'+esc(x.id)+'">'+esc(x.t)+(x.target?'<small>'+c+' von '+x.target+' '+esc(x.unit||'')+'</small>':x.time?'<small>'+x.time+' Uhr</small>':'')+'<span class="dots" aria-hidden="true">'+last7().map(k=>'<i class="'+(rec(k).done&&rec(k).done[x.id]?'on':'')+'"></i>').join('')+'</span></button>'+(x.target&&!d?stepper(x):chk(x,TODAY,1))+'</div>'}
@@ -204,14 +208,14 @@ function vWoche(){
  const S=ks.map(stat),n=S.reduce((a,s)=>a+s.n,0),d=S.reduce((a,s)=>a+s.d,0),best=S.reduce((b,s,i)=>s.d>(b<0?0:S[b].d)?i:b,-1);
  const bar='<div class="row" style="margin-bottom:12px"><button class="icb" data-act="wk" data-d="-1" aria-label="Woche zurück">'+ic('left')+'</button><b class="sp" style="text-align:center">'+fmtD(m,{day:'numeric',month:'short'})+' bis '+fmtD(ks[6],{day:'numeric',month:'short'})+'</b><button class="icb" data-act="wk" data-d="1" aria-label="Woche vor">'+ic('right')+'</button></div>';
  const strip='<div class="strip">'+ks.map((k,i)=>'<button class="'+(k===wSel?'on ':'')+(k===TODAY?'td':'')+'" data-act="sel" data-k="'+k+'" aria-label="'+DL[i]+', '+pct(S[i])+' Prozent">'+DN[i]+'<b>'+mid(k).getDate()+'</b>'+ring(pct(S[i]),'s',S[i].n?pct(S[i]):'')+'</button>').join('')+'</div>';
- const list=eventsOn(wSel).concat(todosOn(wSel));
+ const list=eventsOn(wSel).concat(todosOn(wSel),planOn(wSel)).sort((a,b)=>(a.time||'99')<(b.time||'99')?-1:(a.time||'99')>(b.time||'99')?1:0);
  const phone='<section class="card phone"><div class="ct"><b>'+DL[wdOf(wSel)]+'</b><span>'+habitsOn(wSel).length+' Routinen</span></div>'+(list.map(x=>row(x,wSel)).join('')||'<p class="empty">Noch nichts geplant.</p>')+'<form data-form="quick" data-k="'+wSel+'" class="row" style="margin-top:12px;flex-wrap:nowrap"><input class="in" name="t" placeholder="Aufgabe für '+DL[wdOf(wSel)]+'" aria-label="Neue Aufgabe" autocomplete="off" enterkeyhint="done"><button class="btn pri" aria-label="Hinzufügen">'+ic('plus')+'</button></form></section>';
- const ev=x=>'<button class="ev '+(x.k==='event'?'e':'')+(x.k!=='event'&&isDone(x,x._k)?' done':'')+'" draggable="'+(x.k!=='habit')+'" data-act="edit" data-id="'+esc(x.id)+'" ';
+ const ev=x=>'<button class="ev '+(x.k==='event'?'e':x.k==='plan'?'p':'')+(x.k!=='event'&&isDone(x,x._k)?' done':'')+'" draggable="'+(x.k!=='habit'&&x.k!=='plan')+'" data-act="edit" data-id="'+esc(x.id)+'" ';
  const nowM=new Date(),ny=(nowM.getHours()+nowM.getMinutes()/60-H0)*HP;
  const cal='<section class="card cal"><span></span>'+ks.map((k,i)=>'<div class="dh '+(k===TODAY?'td':'')+'"><span>'+DN[i]+'<b class="num">'+mid(k).getDate()+'</b></span>'+ring(pct(S[i]),'s',S[i].n?pct(S[i]):'')+'</div>').join('')
-  +'<span class="hr" style="padding-top:6px">Offen</span>'+ks.map(k=>'<div class="un" data-drop="'+k+'">'+todosOn(k).concat(eventsOn(k)).filter(x=>!x.time).map(x=>(x._k=k,ev(x)+'>'+esc(x.t)+'</button>')).join('')+'</div>').join('')
+  +'<span class="hr" style="padding-top:6px">Offen</span>'+ks.map(k=>'<div class="un" data-drop="'+k+'">'+todosOn(k).concat(eventsOn(k),planOn(k)).filter(x=>!x.time).map(x=>(x._k=k,ev(x)+'>'+esc(x.t)+'</button>')).join('')+'</div>').join('')
   +'<div class="hr" style="height:'+(H1-H0)*HP+'px">'+Array.from({length:H1-H0},(_,i)=>i?'<span style="top:'+i*HP+'px">'+(H0+i)+':00</span>':'').join('')+'</div>'
-  +ks.map(k=>'<div class="col" data-drop="'+k+'" data-cal="1" style="height:'+(H1-H0)*HP+'px">'+(k===TODAY&&ny>0&&ny<(H1-H0)*HP?'<i class="now" style="top:'+ny+'px"></i>':'')+calItems(k).map(x=>ev(x)+'style="top:'+x._y+'px;left:calc('+x._c/x._n*100+'% + 3px);right:calc('+(1-(x._c+1)/x._n)*100+'% + 2px)">'+x.time+' '+esc(x.t)+'</button>').join('')+'</div>').join('')+'</section>';
+  +ks.map(k=>'<div class="col" data-drop="'+k+'" data-cal="1" style="height:'+(H1-H0)*HP+'px">'+(k===TODAY&&ny>0&&ny<(H1-H0)*HP?'<i class="now" style="top:'+ny+'px"></i>':'')+calItems(k).map(x=>ev(x)+'style="top:'+x._y+'px;'+(x.k==='plan'?'height:'+Math.max(31,x.min/60*HP)+'px;':'')+'left:calc('+x._c/x._n*100+'% + 3px);right:calc('+(1-(x._c+1)/x._n)*100+'% + 2px)">'+x.time+' '+esc(x.t)+'</button>').join('')+'</div>').join('')+'</section>';
  const wg=items().filter(x=>x.k==='wg'&&x.date===m);
  const goalsC=card('Ziele der Woche',wg.length?wg.filter(x=>x.done).length+' von '+wg.length:'',wg.map(x=>'<div class="it'+(x.done?' done':'')+'">'+chk(x,m)+'<button class="tx" data-act="edit" data-id="'+x.id+'">'+esc(x.t)+'</button></div>').join('')+(wg.length<3?'<form data-form="wg" class="row" style="margin-top:8px;flex-wrap:nowrap"><input class="in" name="t" placeholder="'+(wg.length?'Noch ein Wochenziel':'Was muss diese Woche klappen?')+'" aria-label="Wochenziel" autocomplete="off"><button class="btn pri" aria-label="Hinzufügen">'+ic('plus')+'</button></form>':''));
  const mx=Math.max(4,...S.map(s=>s.n)),X=i=>(i+.5)*(280/7),Y=v=>104-v/mx*92;
@@ -219,8 +223,8 @@ function vWoche(){
  const ana=card('Woche in Zahlen','','<div class="row" style="gap:18px;flex-wrap:nowrap">'+ring(n?Math.round(d/n*100):0)+'<table class="tab"><tr><td>Geplant</td><td>'+n+'</td></tr><tr><td>Erledigt</td><td>'+d+'</td></tr><tr><td>Stärkster Tag</td><td>'+(best<0?'–':DL[best])+'</td></tr><tr><td>Fokus</td><td>'+(ks.reduce((a,k)=>a+(rec(k).fm||0),0)/60).toFixed(1).replace('.',',')+' Std.</td></tr></table></div>');
  const no=items().filter(x=>x.k==='todo'&&!x.date&&!x.done);
  const some=no.length?card('Ohne Datum','',no.map(x=>row(x,TODAY)).join(''),'wide'):'';
- return headline(wOff===0?'Diese Woche':wOff===1?'Nächste Woche':wOff===-1?'Letzte Woche':'Woche',n?d+' von '+n+' erledigt.':'Plane deine Woche.',n?(n-d?(n-d)+' noch offen.':'Alles geschafft.'):'Fünf Minuten reichen.')+bar+'<div class="grid">'+'<section class="card phone" style="padding:8px">'+strip+'</section>'+phone+cal+'<div class="grid gw">'+goalsC+chart+ana+some+'</div></div>'}
-function calItems(k){const l=eventsOn(k).concat(todosOn(k),habitsOn(k)).filter(x=>x.time).map(x=>Object.assign({},x,{_k:k,_y:clamp((+x.time.slice(0,2)+x.time.slice(3)/60-H0)*HP,0,(H1-H0)*HP-32)})).sort((a,b)=>a._y-b._y);
+ return headline(wOff===0?'Diese Woche':wOff===1?'Nächste Woche':wOff===-1?'Letzte Woche':'Woche',n?d+' von '+n+' erledigt.':'Freie Woche.',n?(n-d?(n-d)+' noch offen.':'Alles geschafft.'):'')+bar+'<div class="grid">'+'<section class="card phone" style="padding:8px">'+strip+'</section>'+phone+cal+'<div class="grid gw">'+goalsC+chart+ana+some+'</div></div>'}
+function calItems(k){const l=eventsOn(k).concat(todosOn(k),habitsOn(k),planOn(k)).filter(x=>x.time).map(x=>Object.assign({},x,{_k:k,_y:clamp((+x.time.slice(0,2)+x.time.slice(3)/60-H0)*HP,0,(H1-H0)*HP-32)})).sort((a,b)=>a._y-b._y);
  let g=[];const fl=()=>{g.forEach((x,i)=>{x._c=i;x._n=g.length});g=[]};l.forEach(x=>{if(g.length&&x._y-g[g.length-1]._y>=32)fl();g.push(x)});fl();return l}
 
 /* ---------- Routinen ---------- */
@@ -253,7 +257,7 @@ function vZiele(){
  const R=rates(),low=AK.filter(k=>R[k]).sort((a,b)=>R[a]-R[b])[0];
  const wheel=card('Lebensrad','antippen: 1 bis 10','<div class="grid g2" style="align-items:center">'+radar(R)+'<div>'+AK.map(k=>'<div class="rate"><span>'+AREAS[k].n+'</span><div>'+[1,2,3,4,5,6,7,8,9,10].map(n=>'<button class="'+(n<=R[k]?'on':'')+'" data-act="rate" data-k="'+k+'" data-n="'+n+'" aria-label="'+AREAS[k].n+' '+n+'"></button>').join('')+'</div><b>'+(R[k]||'–')+'</b></div>').join('')+(low?'<p class="small mute" style="margin-top:8px">Am tiefsten ist gerade '+AREAS[low].n+'. Fang dort an.</p>':'')+'</div></div>');
  const jar=S.map(x=>{const p=clamp(Math.round((x.have||0)/x.target*100),0,100);return card('Sparglas',p+'%','<div class="row" style="flex-wrap:nowrap;gap:16px"><div class="glass" style="width:74px;height:104px"><i style="height:'+p+'%"></i></div><div class="sp"><h2 style="font-size:18px">'+esc(x.t)+'</h2><p class="num" style="font-size:28px;margin:6px 0">'+(x.have||0)+' <span class="mute" style="font-size:16px">von '+x.target+' Fr.</span></p><button class="linkbtn" style="width:auto" data-act="edit" data-id="'+x.id+'">Ändern</button></div></div><div class="row" style="margin-top:12px">'+[-10,10,50,100].map(n=>'<button class="btn'+(n===50?' pri':'')+'" data-act="save" data-id="'+x.id+'" data-d="'+n+'">'+(n>0?'+':'−')+Math.abs(n)+'</button>').join('')+'</div>')}).join('');
- return headline(pl(G.length,'Ziel','Ziele'),nx?'Noch '+pl(diff(TODAY,nx.date),'Tag','Tage'):'Was willst du erreichen?',nx?'bis '+(nx.short||nx.title)+'.':'')+'<div class="grid"><div class="grid gw">'+gc+(G.length?'':card('Dein erstes Ziel','','<p class="empty">Eine Prüfung, ein Projekt, ein Betrag: Gib dem Ziel ein Datum, dann zählt die App mit.</p>'))+jar+'</div><div class="row"><button class="btn pri" data-act="goal" data-i="-1">'+ic('plus')+' Neues Ziel</button><button class="btn" data-act="newSave">'+ic('coin')+' Sparglas</button></div>'+wheel+'</div>'}
+ return headline(pl(G.length,'Ziel','Ziele'),nx?'Noch '+pl(diff(TODAY,nx.date),'Tag','Tage'):'Was willst du erreichen?',nx?'bis '+(nx.short||nx.title)+'.':'')+'<div class="grid">'+coach.tracks()+'<div class="grid gw">'+gc+(G.length?'':card('Dein erstes Ziel','','<p class="empty">Eine Prüfung, ein Projekt, ein Betrag: Gib dem Ziel ein Datum, dann zählt die App mit.</p>'))+jar+'</div><div class="row"><button class="btn pri" data-act="goal" data-i="-1">'+ic('plus')+' Neues Ziel</button><button class="btn" data-act="newSave">'+ic('coin')+' Sparglas</button></div>'+wheel+'</div>'}
 function radar(R){const c=130,r=88,pt=(i,v)=>{const a=-Math.PI/2+i*Math.PI/3;return [c+Math.cos(a)*r*v/10,c+Math.sin(a)*r*v/10]},poly=v=>AK.map((_,i)=>pt(i,v).map(n=>n.toFixed(1)).join(',')).join(' ');
  return '<svg viewBox="-20 0 300 260" width="100%" style="max-width:330px;margin:0 auto;display:block" role="img" aria-label="Lebensrad">'+[2.5,5,7.5,10].map(v=>'<polygon points="'+poly(v)+'" fill="none" stroke="var(--line)"/>').join('')+AK.map((_,i)=>{const p=pt(i,10);return '<line x1="'+c+'" y1="'+c+'" x2="'+p[0]+'" y2="'+p[1]+'" stroke="var(--line)"/>'}).join('')+'<polygon points="'+AK.map((k,i)=>pt(i,R[k]||0).join(',')).join(' ')+'" fill="var(--a)" fill-opacity=".5" stroke="var(--a2)" stroke-width="2.5" stroke-linejoin="round"/>'+AK.map((k,i)=>{const p=pt(i,12.3);return '<text x="'+p[0]+'" y="'+(p[1]+4)+'" text-anchor="middle" fill="var(--ink)" font-size="13.5" font-weight="600">'+AREAS[k].n+'</text>'}).join('')+'</svg>'}
 
@@ -382,12 +386,12 @@ const ACT={
  pk:d=>{const p=pend[d.i],o=['todo','event','habit'];p.k=o[(o.indexOf(p.k)+1)%3];if(p.k!=='habit'&&!p.date)p.date=TODAY;drawPend()},pd:d=>{pend.splice(+d.i,1);pend.length?drawPend():closeSheet()},
  pAll:()=>{const n=pend.length;pend.forEach(p=>{if(p.k==='habit')delete p.date;saveNew(p)});pend=[];if($('dump'))$('dump').value='';saveL();closeSheet();render();toast(pl(n,'Eintrag','Einträge')+' übernommen.')},
  newTodo:()=>editor({id:uid('u'),k:'todo',date:TODAY,area:'schule'}),newHabit:()=>editor({id:uid('h'),k:'habit',area:'schule'}),newSave:()=>editor({id:uid('s'),k:'save',have:0}),
- edit:d=>{const x=it(d.id);if(x)editor(Object.assign({},x))},
+ edit:d=>{const x=it(d.id);if(x&&x.k==='plan'){if(x.id.split(':')[2]===TODAY&&!isDone(x,TODAY))coach.start(x.id);else toast(isDone(x,x.id.split(':')[2])?'Schon erledigt.':x.id.split(':')[2]<TODAY?'Vorbei. Heute zählt.':'Kommt am '+fmtD(x.id.split(':')[2])+'. Willst du jetzt üben, geh auf Ziele.');return}if(x)editor(Object.assign({},x))},
  chip:d=>{edRead();const v=d.v||undefined;if(d.n==='k'){ed.k=d.v;ed.id=uid(d.v==='todo'?'u':d.v==='event'?'e':'h');if(d.v==='event'&&!ed.date)ed.date=TODAY}else ed[d.n]=v;editor(ed)},
  wd:d=>{edRead();const i=+d.i;let a=ed.days&&ed.days.length?ed.days.slice():[0,1,2,3,4,5,6];a=a.includes(i)?a.filter(x=>x!==i):a.concat(i).sort();ed.days=a.length===7||!a.length?undefined:a;editor(ed)},
  edSave:()=>{edRead();if(!ed.t){toast('Gib zuerst einen Namen ein.');return}if(ed.k==='save'&&!ed.target){toast('Wie viel willst du sparen?');return}if(ed.k==='event'&&!ed.date)ed.date=TODAY;if(ed.k==='habit'){ed.icon=icFor(ed.t);delete ed.date}put(ed);saveL();closeSheet();render()},
  del:()=>{const x=it(ed.id);x.del=1;put(x);saveL();closeSheet();render();toast('Gelöscht.')},
- done:(d,el)=>{const x=it(d.id);if(!x)return;const k=d.k,on=!isDone(x,k);if(on)sparks(el);
+ done:(d,el)=>{const x=it(d.id);if(!x)return;if(x.k==='plan'&&d.k>TODAY){toast('Das kommt erst noch.');return}const k=d.k,on=!isDone(x,k);if(on)sparks(el);
   if(x.k==='wg'){x.done=on?Date.now():0;put(x);saveL()}else{const s0=count(TODAY);setDone(x,k,on);if(on&&k===TODAY){const s=stat(TODAY);if(s.n===s.d&&s.n>2)toast('Alles geschafft. Stark.');else if(!s0)toast('Serie gesichert: '+pl(streak(),'Tag','Tage')+' in Folge.')}}render()},
  flag:d=>{const x=it(d.id);if(!x.flag&&todosOn(x.date||TODAY).filter(y=>y.flag&&!y.done).length>=3){toast('Drei wichtige Sachen reichen für einen Tag.');return}x.flag=x.flag?0:1;put(x);saveL();render()},
  cnt:(d,el)=>{const x=it(d.id),r=day(TODAY);r.cnt=r.cnt||{};const c=r.cnt[x.id]=clamp((r.cnt[x.id]||0)+ +d.d,0,999),dn=!!r.done[x.id];if(c>=x.target&&!dn){sparks(el);setDone(x,TODAY,true)}else if(c<x.target&&dn){setDone(x,TODAY,false);r.cnt[x.id]=c;saveDay(TODAY)}else saveDay(TODAY);render()},
@@ -412,10 +416,10 @@ const ACT={
  off:()=>{const r=day(TODAY);r.off=!r.off;saveDay(TODAY);closeSheet();render();toast(r.off?'Ausfalltag. Deine Serie bleibt, der Antreiber schweigt.':'Ausfalltag aufgehoben.')},
  ice:()=>{if(cr.c<10){toast('Du brauchst 10 Credits. Jede erledigte Sache gibt einen.');return}if(cr.ice>=2){toast('Mehr als 2 gehen nicht.');return}cr.c-=10;cr.ice++;saveDay(TODAY);profile()},
  sync:async()=>{await pull();profile();toast('Synchronisiert.')},out:()=>signOut()};
-document.addEventListener('click',e=>{if(e.target===$('sheet')){closeSheet();return}const b=e.target.closest('[data-act]');if(!b)return;if(b.tagName==='BUTTON')e.preventDefault();flushText();ACT[b.dataset.act](b.dataset,b)});
+document.addEventListener('click',e=>{if(e.target===$('sheet')){closeSheet();return}const b=e.target.closest('[data-act]');if(!b)return;if(b.tagName==='BUTTON')e.preventDefault();flushText();(ACT[b.dataset.act]||coach.ACT[b.dataset.act])(b.dataset,b)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sheet').hidden)closeSheet();if(e.key==='Enter'&&e.target.id==='edT'){e.preventDefault();ACT.edSave()}});
 const fixMore=()=>P.goals.forEach((g,i)=>{g.more=i<P.goals.length-1?'Ja, noch ein Ziel':'Nein, das sind alle'});
-document.addEventListener('submit',e=>{const f=e.target,n=f.dataset.form;if(!n)return;e.preventDefault();const v=(new FormData(f).get('t')||'').trim();
+document.addEventListener('submit',e=>{const f=e.target,n=f.dataset.form;if(!n)return;e.preventDefault();if(coach.FORM[n]){coach.FORM[n](f);return}const v=(new FormData(f).get('t')||'').trim();
  if(n==='goal'){const o=Object.fromEntries(new FormData(f)),i=+f.dataset.i,g=P.goals[i]||{},was=g.title;if(!P.goals[i]){P.goals=P.goals.filter(x=>x.title);P.goals.push(g)}
   for(const k of ['title','short','start','date','measure','area'])g[k]=(o[k]||'').trim()||undefined;if(!g.short)g.short=g.title.slice(0,14);
   if(o.chief)P.chief=Object.assign({price:''},P.chief,{gi:P.goals.indexOf(g),t:g.title,at:Date.now()});else if(P.chief&&P.chief.t===was)P.chief=null;
@@ -437,7 +441,10 @@ const themeCol=()=>{document.querySelector('meta[name=theme-color]').content=get
 
 /* ---------- Start ---------- */
 IV.init({getP:()=>P,save:()=>saveP(),tasks:()=>habits(),onDone:()=>{fixMore();render()}});
-themeCol();migrate();
+themeCol();migrate();serverSnapshot();store.set('selbst-data',DB);
+if(/^#plan=/.test(location.hash)){if(coach.load(location.hash))setTimeout(()=>toast('Dein Plan ist übernommen.'),400);history.replaceState(null,'',location.pathname)}
+/* Verpasstes rückt nach, auch wenn die App offen bleibt */
+setInterval(()=>{if(document.visibilityState==='visible'&&$('sheet').hidden&&!coach.open())render(true)},3e5);
 /* Neuer Tag, während die App offen war: neu laden */
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushText();else if(key(new Date())!==TODAY)location.reload()});
 if(fxS()&&fxS().start)setTimeout(fxTick,0);
