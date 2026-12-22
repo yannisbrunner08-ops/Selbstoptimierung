@@ -1,0 +1,41 @@
+/* Kleine Dinge, die dich jeden Tag ein bisschen besser machen.
+   Neue Idee: einfach eine Zeile dazuschreiben, der Coach verteilt sie von selbst. Der Name vor dem Doppelpunkt bleibt für immer gleich.
+   Nur aufnehmen, was höchstens 10 Minuten dauert, sofort geht, sicher ist und einen klaren Nutzen hat.
+   w = wann: m gleich nach dem Aufstehen, f früh vor dem ersten Block, d nach dem Mittag, a am Nachmittag, e am Abend. z = Nutzen kurz,
+   b = Einleitung, l = Schritte, min = Minuten, url = [Link, Beschriftung] */
+(function(){
+const MINI={
+ mobil:{w:'m',t:'Körper aufwecken',min:5,z:'beweglicher für Fussball und Training',b:'Ohne Pause, ruhig atmen.',l:['10 Mal Katze und Kuh.','5 Ausfallschritte pro Seite mit Drehung nach oben.','10 tiefe Kniebeugen, unten 2 Sekunden bleiben.','10 Mal Arme gross kreisen.']},
+ flieg:{w:'m',t:'20 Liegestütze und 20 Kniebeugen',min:3,z:'bringt den Kreislauf in Schwung',b:'Locker, nicht bis zum Anschlag. Das ist Aufwachen, kein Training.',l:['20 saubere Liegestütze.','20 Kniebeugen.','30 Sekunden Plank.']},
+ kalt:{w:'m',t:'Kalt fertig duschen',min:5,z:'macht wach und trainiert den Willen',b:'Dusch zuerst warm wie immer. Nur der Schluss ist kalt.',l:['Fang mit den Beinen an, dann Arme, dann Rücken.','Atme langsam aus, nicht die Luft anhalten.','Die kalte Zeit steht unten. Sie wird von Mal zu Mal etwas länger, höchstens 90 Sekunden.','Hör auf, wenn dir schwindlig wird. Lass es weg bei Fieber oder Herzproblemen.']},
+ bett:{w:'f',t:'Bett machen und lüften',min:3,z:'der erste Erfolg des Tages',b:'Zwei Minuten, dann ist der Raum bereit zum Lernen.',l:['Fenster ganz auf.','Bett machen.','Tisch frei räumen, Handy in ein anderes Zimmer.']},
+ ziel:{w:'f',t:'Hauptziel laut lesen',min:3,z:'du weisst, wofür du heute etwas tust',b:'Dein Ziel steht unter «Ziele».',l:['Lies dein wichtigstes Ziel laut vor.','Stell dir 30 Sekunden vor, wie du es geschafft hast.','Was könnte dich heute aufhalten? Sag laut: Wenn das passiert, dann mache ich …']},
+ atem:{w:'f',t:'Ruhig atmen',min:5,z:'weniger Stress, mehr Fokus',b:'Hilft auch direkt vor einer Prüfung.',l:['Durch die Nase einatmen.','Oben nochmals kurz nachatmen.','Ganz langsam durch den Mund ausatmen.','Immer wieder, 5 Minuten lang.']},
+ gehen:{w:'d',t:'Nach dem Essen kurz gehen',min:10,z:'weniger müde am Nachmittag',b:'Einmal ums Haus oder um den Block. Ohne Handy.',l:['Zügig, aber locker.','Schau bewusst in die Ferne, das entspannt die Augen.']},
+ ruhe:{w:'d',t:'10 Minuten abschalten',min:10,z:'frischer Kopf für den zweiten Teil',b:'Leg dich hin, Augen zu, nicht schlafen.',l:['Spür der Reihe nach Füsse, Beine, Bauch, Arme, Gesicht.','Lass jeden Teil schwer werden.','Kommen Gedanken, geh zurück zum Körper.']},
+ geld:{w:'d',t:'Geld verstehen',min:5,z:'du triffst bessere Entscheide mit Geld',b:'Lies es einmal und erklär es dann laut in eigenen Worten.',k:'GELD'},
+ tipp:{w:'d',t:'Schneller tippen',min:10,z:'spart dir jeden Tag Zeit am PC',b:'Am PC, mit zehn Fingern und ohne auf die Tasten zu schauen.',l:['Zeigefinger auf F und J.','Zuerst fehlerfrei, dann schnell.','Schreib deinen letzten Lerntext nochmals ab.']},
+ rede:{w:'a',t:'Eine Minute frei reden',min:5,z:'sicher auftreten bei Vortrag und Gespräch',b:'Stell dich hin und nimm dich auf.',k:'REDE',l:['Ein Satz, worum es geht. Zwei Gründe. Ein Beispiel. Schluss.','Hör es an: Wie oft sagst du «ähm»?','Nochmals, mit Pausen statt «ähm».']},
+ stand:{w:'a',t:'Auf einem Bein stehen',min:5,z:'stabile Fussgelenke für Fussball',b:'Barfuss oder in Socken.',l:['45 Sekunden pro Bein.','Dann mit geschlossenen Augen, neben einer Wand.','Zum Schluss 10 kleine Sprünge pro Bein, weich landen.']},
+ haengen:{w:'a',t:'An der Stange hängen',min:4,z:'starker Griff und gesunde Schultern',b:'Hilft dir bei den Klimmzügen.',l:['3 Mal 30 bis 45 Sekunden hängen.','Dazwischen 30 Sekunden Pause.','Beim letzten Mal Schultern aktiv nach unten ziehen.']},
+ haltung:{w:'a',t:'Rücken und Nacken lösen',min:5,z:'gegen das viele Sitzen',b:'Direkt neben dem Pult.',l:['10 Mal Kinn gerade nach hinten schieben.','10 Mal Arme an der Wand hoch und runter gleiten.','Brust am Türrahmen dehnen, 40 Sekunden pro Seite.']},
+ merk:{w:'a',t:'Zehn Dinge merken',min:5,z:'die Technik hilft dir an jeder Prüfung',b:'So merken sich Gedächtnissportler ganze Kartenspiele.',l:['Such dir zehn Plätze in deinem Zimmer, immer in derselben Reihenfolge.','Nimm zehn Begriffe aus deinem Lernstoff.','Stell dir an jedem Platz einen Begriff als verrücktes Bild vor.','Augen zu, geh die Plätze durch und sag alle zehn auf.']},
+ hilfe:{w:'a',t:'Leben retten: kurz auffrischen',min:3,z:'im Notfall weisst du, was du tust',b:'Am Kissen üben, nie an einer gesunden Person.',l:['Ansprechen und schütteln. Atmet die Person nicht normal: 144 anrufen, Lautsprecher an.','Mitte der Brust, Arme gestreckt, 5 bis 6 Zentimeter tief drücken.','100 bis 120 Mal pro Minute, im Takt von «Stayin’ Alive».','Defibrillator holen lassen und seinen Ansagen folgen.']},
+ danke:{w:'e',t:'Jemandem ehrlich danken',min:3,z:'gute Leute um dich sind viel wert',b:'Eine kurze Nachricht reicht.',l:['Wer hat dir diese Woche geholfen?','Schreib genau, wofür du danke sagst.','Abschicken.']},
+ gut:{w:'e',t:'Drei Dinge, die heute gut waren',min:3,z:'du siehst, dass du vorwärtskommst',b:'Laut sagen reicht, du musst nichts eintippen.',l:['Was hast du heute geschafft?','Was hat dir Freude gemacht?','Was machst du morgen genau gleich nochmals?']},
+ fehler:{w:'e',t:'Ein Fehler, eine Lehre',min:3,z:'aus jedem Tag lernst du etwas',b:'Ohne dich fertigzumachen.',l:['Was lief heute nicht gut?','Woran lag es wirklich?','Was machst du beim nächsten Mal anders? Ein Satz.']}};
+const GELD=[
+ ['Zinseszins','100 Franken im Monat, 30 Jahre lang, bei 5 Prozent pro Jahr: Du zahlst 36 000 Franken ein und hast am Schluss rund 83 000. Die Zinsen verdienen selbst Zinsen. Darum zählt früh anfangen mehr als viel einzahlen.'],
+ ['Zuerst dich selbst bezahlen','Leg gleich am Zahltag einen festen Teil auf ein anderes Konto, zum Beispiel 10 bis 20 Prozent. Was übrig bleibt, darfst du ausgeben. Umgekehrt bleibt meistens nichts übrig.'],
+ ['Notgroschen','Drei Monatsausgaben auf einem Sparkonto. Damit bringt dich ein kaputtes Handy oder eine Busse nicht in Schulden. Erst danach lohnt sich Anlegen.'],
+ ['Säule 3a','Freiwillige Vorsorge für alle mit einem Lohn, der bei der AHV zählt. Was du einzahlst, darfst du vom steuerbaren Einkommen abziehen. Das Geld ist dafür bis kurz vor der Pension gebunden, mit wenigen Ausnahmen wie Wohneigentum.'],
+ ['Was ist ein ETF?','Ein Korb mit vielen Aktien, den du wie eine einzelne Aktie kaufst. Geht eine Firma pleite, merkst du es kaum. Er kann trotzdem stark fallen, darum nur Geld nehmen, das du viele Jahre nicht brauchst.'],
+ ['Gebühren','1,5 Prozent Gebühr pro Jahr klingt nach wenig. Über 30 Jahre kostet sie dich rund einen Drittel vom Endbetrag. Schau immer zuerst auf die Kosten, dann auf die Versprechen.'],
+ ['Kauf auf Raten','«Nur 49 Franken im Monat» über 36 Monate sind 1764 Franken. Rechne immer den ganzen Betrag aus und frag dich: Würde ich das heute bar bezahlen?'],
+ ['Brutto und netto','Vom Lohn gehen Abzüge weg, zum Beispiel für AHV, Arbeitslosenversicherung und ab einem gewissen Lohn die Pensionskasse. Verhandelt wird der Bruttolohn, leben musst du vom Nettolohn.'],
+ ['Umsatz ist nicht Gewinn','Du verkaufst für 1000 Franken und hattest 700 Franken Kosten: Gewinn 300. Hast du 20 Stunden gearbeitet, sind das 15 Franken pro Stunde. Rechne deine Zeit immer mit.'],
+ ['Zu gut, um wahr zu sein','Jemand verspricht sichere 10 Prozent im Monat? Das gibt es nicht. Hohe Rendite heisst immer hohes Risiko. Druck, Geheimtipps und «nur heute» sind Zeichen für Betrug.']];
+const REDE=['Warum lohnt es sich, Fehler zu machen?','Erklär jemandem in einer Minute, was Inflation ist.','Verkauf mir den Stift auf deinem Tisch.','Was würdest du an deiner Schule als Erstes ändern?','Warum soll dich eine Firma einstellen?','Stell deine Geschäftsidee vor.','Handy an der Schule: ja oder nein?','Was hast du beim Training über das Leben gelernt?','Erklär einem Kind, wie eine Abstimmung in der Schweiz funktioniert.','Was macht einen guten Freund aus?'];
+
+Object.assign(window.PL,{MINI,GELD,REDE});
+})();
