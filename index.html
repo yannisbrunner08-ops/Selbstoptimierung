@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=20">
+<link rel="stylesheet" href="app.css?v=21">
 <script>try{document.documentElement.dataset.style=JSON.parse(localStorage.getItem('selbst-style'))||'glut'}catch(e){document.documentElement.dataset.style='glut'}</script>
 </head>
 <body>
@@ -41,14 +41,14 @@
   <div class="box">
     <h2>Mitteilungen</h2>
     <p class="nst" id="ntState">Aus</p>
-    <p id="ntHint">Deine Sätze kommen über den Tag als Mitteilung aufs Handy. Dazu kommt der strenge Antreiber, wenn du mit deinen eigenen Aufgaben hinten bist.</p>
+    <p id="ntHint">Deine Sätze kommen über den Tag als Mitteilung aufs Handy. Dazu meldet sich jeder Block, wenn er beginnt, und jeder Termin 60 und 30 Minuten vorher.</p>
     <div class="stack2" style="margin:0 0 14px">
       <button class="btn pri wide" id="ntOn">Mitteilungen einschalten</button>
     </div>
     <div class="fld">Deine 6 Satz-Zeiten</div>
     <div class="times" id="ntTimes"></div>
     <label class="fld">Am Wochenende frühestens um<input id="ntWe" type="time"></label>
-    <label class="tg"><input type="checkbox" id="ntStrict"><span>Strenger Antreiber<small>Um 13:00, 16:30 und 19:30 schaut er auf das, was du dir selbst vorgenommen hast. Bist du hinten, gibt’s eine harte Ansage.</small></span></label>
+    <label class="tg"><input type="checkbox" id="ntStrict"><span>Strenger Antreiber<small>Er fragt nach, wenn du einen Block nicht abgehakt hast. Bist du am Abend hinten, gibt’s eine harte Ansage.</small></span></label>
     <label class="tg"><input type="checkbox" id="ntExtra"><span>Überraschungs-Mitteilungen<small>2 bis 3 Mal am Tag zu zufälligen Zeiten: Satz, Dankbarkeit oder Countdown zu deinem Ziel.</small></span></label>
     <div class="stack2">
       <button class="btn wide" id="ntSave">Speichern</button>
@@ -62,12 +62,12 @@
 </div>
 
 <script src="vendor/supabase.js"></script>
-<script src="interview.js?v=20"></script>
-<script src="plans.js?v=20"></script>
-<script src="klein.js?v=20"></script>
-<script src="cal.js?v=20"></script>
-<script src="coach.js?v=20"></script>
-<script src="connect.js?v=20"></script>
-<script src="app.js?v=20"></script>
+<script src="interview.js?v=21"></script>
+<script src="plans.js?v=21"></script>
+<script src="klein.js?v=21"></script>
+<script src="cal.js?v=21"></script>
+<script src="coach.js?v=21"></script>
+<script src="connect.js?v=21"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

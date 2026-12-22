@@ -59,7 +59,7 @@ function shuffle<T>(a: T[], r: () => number) {
 }
 
 /* ---------- Was ist heute wann fällig? ---------- */
-export type Ev = { id: string; at: number; kind: "fix" | "extra" | "check" | "plan" | "twice" | "term" | "bed" | "day" | "week"; i: number; task?: string };
+export type Ev = { id: string; at: number; kind: "fix" | "extra" | "check" | "plan" | "open" | "twice" | "term" | "bed" | "day" | "week"; i: number; task?: string; before?: number };
 export function dayPlan(cfg: typeof DEF, date: string, wd: number, uid: string): Ev[] {
   const we = wd >= 5;
   const ws = toMin(cfg.weStart || DEF.weStart);
@@ -90,7 +90,9 @@ export function dayPlan(cfg: typeof DEF, date: string, wd: number, uid: string):
 }
 
 /* ---------- Texte ---------- */
-type Task = { id: string; t: string; p?: number; g?: string; m?: number };
+type Task = { id: string; t: string; p?: number; g?: string; m?: number; s?: string };
+/** Termin von heute: Name, Beginn, Ende, und wann er losmuss (null: kein Weg nötig) */
+type Term = { t: string; a: number; b: number; go?: number | null };
 type Msg = { title: string; body: string; tag?: string };
 
 export function context(data: any, date: string) {
@@ -134,7 +136,9 @@ export function context(data: any, date: string) {
   const mon = new Date(dt.getTime() - wdx * 864e5).toISOString().slice(0, 10);
   const wp = (L.wp || {})[mon] || {};
   const terms: string[] = wp.ter && wp.ter[wdx] ? String(wp.ter[wdx]).split(/\s*[;,\n]\s*(?=\d|[A-ZÄÖÜ])/).filter(Boolean) : [];
-  return { A, goals, sent, fav, week, grat, list, done, off: !!today?.off, name: trim(A.name),
+  const te: Term[] | null = Array.isArray(today?.te) ? today.te.filter((x: any) => x && typeof x.a === "number") : null;
+  const bz: number[][] = Array.isArray(today?.bz) ? today.bz : []; // Schule
+  return { te, bz, wk: typeof today?.wk === "number" ? today.wk : null, A, goals, sent, fav, week, grat, list, done, off: !!today?.off, name: trim(A.name),
     chief: chief && chief.title ? chief : null, price: trim(ch?.price), jar, plans, minis, missed,
     mode: String(wp.mode || ""), busy: Array.isArray(wp.busy) && wp.busy.includes(wdx), terms,
     one: String(today?.one || ""), wdx, bt: today?.bt };
@@ -306,13 +310,34 @@ export function checkMsg(c: Ctx, at: number, date: string, uid: string, isLast: 
   return { title: d === 0 ? (c.missed ? "Antreiber: Nie zweimal!" : "Antreiber: Null erledigt") : `Antreiber: erst ${d} von ${n}`, body: body + fer + twice + jar, tag: "check" };
 }
 
-/** Wenn-dann-Plan: genau zur geplanten Zeit erinnern (Gollwitzer) */
-export function planMsg(c: Ctx, task: string): Msg | null {
+const startOf = (c: Ctx, id: string) => c.plans[id] ? planTime(c.plans[id]) : null;
+/** Lernblöcke und Training, die schon vorbei sein sollten und noch nicht abgehakt sind */
+const missedBefore = (c: Ctx, at: number, not: string) =>
+  c.list.filter((x) => x.id !== not && isBlock(x) && !c.done[x.id] && (startOf(c, x.id) ?? 9999) + (x.m || 30) <= at);
+const isBlock = (t: Task) => /^p:(?!all:)/.test(String(t.id));
+
+/** Ein Block im Plan beginnt: sagen, was jetzt dran ist */
+export function planMsg(c: Ctx, task: string, at = 0): Msg | null {
   if (c.off || c.done[task]) return null;
   const t = c.list.find((x) => x.id === task);
   if (!t) return null;
-  if (String(t.id).startsWith("p:") && t.m) return { title: `Jetzt: ${trim(t.t)}`, body: `${t.m} Minuten. Tippen und anfangen.`, tag: "plan" };
+  if (String(t.id).startsWith("p:") && t.m) {
+    const o = missedBefore(c, at, task);
+    return { title: `Jetzt: ${trim(t.t)}`, body: `${t.m} Minuten${t.s ? ", " + trim(t.s) : ""}. Tippen und anfangen.${o.length ? ` Noch offen: ${trim(o[0].t)}${o.length > 1 ? ` und ${o.length - 1} mehr` : ""}.` : ""}`, tag: "plan" };
+  }
   return { title: "Dein Plan: jetzt", body: `Wenn ${lc(trim(c.plans[task]))}, dann «${trim(t.t)}». Es ist so weit. Kein Nachdenken, einfach anfangen.`, tag: "plan" };
+}
+/** Der Block ist vorbei und nicht abgehakt */
+export function openMsg(c: Ctx, task: string): Msg | null {
+  if (c.off || c.done[task]) return null;
+  const t = c.list.find((x) => x.id === task);
+  return t ? { title: `Noch offen: ${trim(t.t)}`, body: "Schon gemacht? Dann hak es ab. Sonst fang jetzt an, der Rest vom Tag rückt nach.", tag: "plan" } : null;
+}
+/** 60 und 30 Minuten vor einem Termin. left: wie viele Minuten es wirklich noch sind */
+export function eventMsg(e: Term, left: number): Msg {
+  const n = Math.max(5, Math.round(left / 5) * 5), go = typeof e.go === "number" ? e.go : null, toGo = go == null ? 99 : go - (e.a - left);
+  const title = toGo <= 5 ? `Jetzt los: ${trim(e.t)}` : `In ${n === 60 ? "1 Stunde" : n + " Minuten"}: ${trim(e.t)}`;
+  return { title, body: `Um ${hhmm(e.a)} Uhr${go == null ? "." : toGo <= 5 ? `, also in ${n} Minuten. Schlüssel, Handy, los.` : `. Geh um ${hhmm(go)} Uhr los.`}`, tag: "term" };
 }
 
 /** Termin aus der Wochenplanung: 1 Stunde vorher erinnern */
@@ -392,21 +417,53 @@ export function messagesFor(data: any, uid: string, now: Date) {
     ev.push({ id: "w0", at: 1020, kind: "week", i: 0 });
     ev.sort((a, b) => a.at - b.at);
   }
+  const inside = (at: number) => (c.te || []).some((t) => at >= t.a - 30 && at < t.b);
+  const bt = bedTime(c), night = (at: number) => at < Math.max(300, c.wk ?? 0) || (bt != null && at > Math.max(bt, 1200) - 30);
+  const quiet = (at: number) => inside(at) || night(at) || c.bz.some((b) => at >= b[0] && at < b[1]);
+  // Jeder Block im Plan meldet sich zu seiner Startzeit
+  const own: Ev[] = [];
+  for (const t of c.list) {
+    const at = startOf(c, t.id);
+    if (at != null && !quiet(at)) own.push({ id: "p" + t.id + "@" + at, at, kind: "plan", i: 0, task: t.id });
+  }
+  // Nicht abgehakt: 15 Minuten nach dem Ende nachfragen. Beginnt dann gerade der nächste Block, steht es dort dabei
   if (cfg.strict !== false) {
-    // Plan-Erinnerungen zur Uhrzeit aus dem Wenn-dann-Plan
-    for (const t of c.list) {
-      const at = c.plans[t.id] ? planTime(c.plans[t.id]) : null;
-      if (at != null) ev.push({ id: "p" + t.id + "@" + at, at, kind: "plan", i: 0, task: t.id });
+    for (const t of c.list.filter(isBlock)) {
+      const at = startOf(c, t.id), r = at == null ? 0 : at + (t.m || 30) + 15;
+      if (at != null && !quiet(r) && !own.some((e) => e.kind === "plan" && e.at >= r - 15 && e.at <= r + 30)) own.push({ id: "o" + t.id + "@" + at, at: r, kind: "open", i: 0, task: t.id });
     }
+  }
+  // Termine: 60 und 30 Minuten vorher, immer
+  if (c.te) {
+    c.te.forEach((t, i) => {
+      const n = c.te!.slice(0, i).filter((x) => x.a === t.a).length;
+      for (const before of [60, 30]) if (t.a - before >= 0) own.push({ id: "e" + t.a + "-" + before + "-" + n, at: t.a - before, kind: "term", i, before });
+    });
+  } else {
     c.terms.forEach((t, i) => {
       const at = planTime(t);
-      if (at != null && at - 60 >= 6 * 60) ev.push({ id: "t" + i + "@" + at, at: at - 60, kind: "term", i });
+      if (at != null && at - 60 >= 6 * 60) own.push({ id: "t" + i + "@" + at, at: at - 60, kind: "term", i });
     });
-    const bt = bedTime(c);
+  }
+  if (own.length) {
+    // Sätze und Antreiber weichen aus, damit nie zwei Mitteilungen gleichzeitig kommen
+    const near = (at: number, d: number) => own.some((e) => Math.abs(e.at - at) < d);
+    const busy = own.some((e) => e.kind === "plan" && isBlock({ id: e.task!, t: "" }));
+    const last = Math.max(...ev.filter((e) => e.kind === "check").map((e) => e.at));
+    ev = ev.filter((e) => !(e.kind === "extra" && (near(e.at, 15) || inside(e.at))) && !(e.kind === "check" && busy && (e.at !== last || inside(e.at))))
+      .map((e) => {
+        if (e.kind !== "fix" && e.kind !== "check") return e;
+        let at = e.at;
+        while ((near(at, 10) || inside(at)) && at < e.at + 90) at += 15;
+        return { ...e, at };
+      }).filter((e) => e.kind !== "fix" || !(near(e.at, 10) || inside(e.at)));
+  }
+  ev = ev.concat(own);
+  if (cfg.strict !== false) {
     if (bt != null && bt - 30 > 18 * 60) ev.push({ id: "b@" + bt, at: bt - 30, kind: "bed", i: 0 });
     if (c.missed) ev.push({ id: "m0", at: Math.max(L.wd >= 5 ? toMin(cfg.weStart || DEF.weStart) + 60 : 0, 10 * 60 + 30), kind: "twice", i: 0 });
-    ev.sort((a, b) => a.at - b.at);
   }
+  ev.sort((a, b) => a.at - b.at);
   const used = new Set<string>();
   // Sätze neu durchzählen, damit der letzte des Tages der Abendsatz bleibt
   let nFix = ev.some((e) => e.kind === "day") ? 1 : 0;
@@ -427,11 +484,12 @@ export function messagesFor(data: any, uid: string, now: Date) {
       ...e,
       msg: e.kind === "fix" ? fixMsg(c, e.i, nFix, L.date, uid, used)
         : e.kind === "extra" ? extraMsg(c, e.i, L.date, uid, used)
-        : e.kind === "plan" ? planMsg(c, e.task!)
+        : e.kind === "plan" ? planMsg(c, e.task!, e.at)
+        : e.kind === "open" ? openMsg(c, e.task!)
         : e.kind === "day" ? dayMsg(data, L.date)
         : e.kind === "week" ? weekMsg(data, L.date)
         : e.kind === "twice" ? twiceMsg(c)
-        : e.kind === "term" ? termMsg(c, e.i)
+        : e.kind === "term" ? (e.before ? eventMsg(c.te![e.i], L.min >= e.at && L.min < e.at + 30 ? c.te![e.i].a - L.min : e.before) : termMsg(c, e.i))
         : e.kind === "bed" ? bedMsg(c, rng(uid + L.date + "b"))
         : check(e),
     })),
@@ -501,7 +559,7 @@ async function runCron(db: any) {
     // fällig: in den letzten 30 Minuten (falls ein Lauf etwas später kommt)
     for (const e of list) {
       if (!e.msg || e.at > L.min || e.at <= L.min - 30) continue;
-      const slot = L.date + "|" + e.id + (e.kind === "day" ? "" : "|" + e.at); // der Tagesplan kommt nur einmal
+      const slot = L.date + "|" + e.id + (["day", "fix", "extra", "check"].includes(e.kind) ? "" : "|" + e.at); // diese kommen nur einmal am Tag, auch wenn sie ausweichen
       const { error } = await db.from("push_log").insert({ user_id: uid, slot });
       if (error) continue; // schon geschickt
       sent += await send(db, byUser[uid], { ...e.msg, tag: e.msg.tag || e.kind });

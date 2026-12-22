@@ -99,12 +99,14 @@ const energy=k=>{const r=rec(k);return r.en!=null?r.en:L.ev[k]&&L.ev[k].energy?L
 /* Für die Mitteilungen: Der Server kennt nur days[..].list, learn.plans und learn.wp. */
 function serverSnapshot(){
  const live=t=>coach.isPlan(t.id)||L.x.items[t.id]&&!L.x.items[t.id].del;
+ for(const k in DB.days)if(k<TODAY&&DB.days[k].te){delete DB.days[k].te;delete DB.days[k].bz}
  for(const k in DB.days)if(k<TODAY&&DB.days[k].list){const l=DB.days[k].list;if(l.some(t=>!live(t)))DB.days[k].list=l.filter(live)}
  for(const id in L.plans)if(coach.isPlan(id))delete L.plans[id];
  for(let i=0;i<8;i++){const k=add(TODAY,i),l=todosOn(k).concat(habitsOn(k),planOn(k).filter(x=>!x.mini));
   if(!l.length&&!DB.days[k]&&!eventsOn(k).length)continue;
-  const r=day(k);r.list=l.map(x=>({id:x.id,t:x.t,p:x.flag?3:x.k==='plan'?2:1,m:x.min||undefined,g:x.flag||x.k==='plan'?'Ziele':AREAS[x.area]?AREAS[x.area].n:''}));
+  const r=day(k);r.list=l.map(x=>({id:x.id,t:x.t,p:x.flag?3:x.k==='plan'?2:1,m:x.min||undefined,s:x.k==='plan'&&x.sub||undefined,g:x.flag||x.k==='plan'?'Ziele':AREAS[x.area]?AREAS[x.area].n:''}));
   if(i===0){const s=stat(k);r.g=s.d;r.m=s.n;r.n=s.d}
+  const un=coach.fixed(k);r.te=un.te;r.bz=un.bz;
     r.tl=coach.brief(k);r.free=!coach.slots(k);const nt=coach.night(k);r.wk=nt.wake;r.bt=nt.out?0:nt.end;r.lt=nt.first<720?nt.first:null;r.fw=coach.slots(k)?null:nt.min;
   const top=l.find(x=>x.flag&&!isDone(x,k));r.one=top?top.id:null;
   l.forEach(x=>{if(x.time)L.plans[x.id]='es '+x.time+' ist';else delete L.plans[x.id]})}

@@ -251,6 +251,8 @@ function lineHtml(k){
   +(D.loose.length?'<div class="sec">Ohne feste Zeit</div>'+D.loose.map(x=>C.row(x,k)).join(''):'')}
 /* Kurzfassung für die Mitteilung am Morgen */
 const brief=k=>dayline(k).L.filter(l=>['school','event','plan','item'].includes(l.y)&&!(l.x&&l.x.mini)&&!(l.y==='item'&&l.x.k==='habit')).map(l=>hm(l.a)+' '+l.t);
+/* Für die Mitteilungen: Termine mit Zeit (a von, b bis, go losgehen) und die Schulzeit */
+const fixed=k=>{const E=evs(k);return {te:E.map(e=>({t:e[2].t.slice(0,60),a:e[0],b:e[1],go:near0(e[2])||E.some(f=>f!==e&&f[1]<=e[0]&&e[0]-f[1]<45)?null:e[0]-30})),bz:slots(k)||[]}};
 const daySum=(k,fix)=>{const P=fix?[]:planOn(k),S=slots(k);return [S?'Schule '+hm(S[0][0])+' bis '+hm(S[S.length-1][1]):holiday(k)?'Ferien':'frei'].concat(C.eventsOn(k).concat(P.filter(p=>p.tr!=='all')).sort((a,b)=>(a.time||'')<(b.time||'')?-1:1).map(x=>(x.time?x.time+' ':'')+x.t))};
 
 /* Heute steht fest, Verpasstes rückt am selben Tag nach hinten. Alte Tage bleiben, wie sie waren: nichts stapelt sich. */
@@ -472,4 +474,4 @@ const FORM={
  plW:()=>S&&(S.F[S.i].ans?ACT.plN():ACT.plW()),plD:()=>ACT.plD(),
  sched:f=>{const d=new FormData(f),x=X(),s={},h=[];for(let i=0;i<7;i++){const a=d.get('a'+i),b=d.get('b'+i);const o=(x.sched||{})[i];s[i]=a&&b&&a<b?(o&&o[0]===a&&o[o.length-1]===b?o:[a,b]):null}for(let i=0;d.has('f'+i);i++){const a=d.get('f'+i),b=d.get('t'+i);if(a&&b&&a<=b)h.push([a,b])}x.sched=s;x.hol=h.sort();touch();C.closeSheet();C.render();C.toast('Gespeichert. Dein Plan ist neu gerechnet.')},
  cash:f=>{const d=new FormData(f),v=+d.get('f');if(!v)return;const x=X();x.geld=(x.geld||[]).concat({d:TODAY,f:v,h:+d.get('h')||0});C.saveL();C.closeSheet();C.render()}};
-return {night,tune,awake,ACT,FORM,TR,isPlan,find,planOn,today,now,tracks,holiday,load,start,why,ext,findExt,lineHtml,brief,daySum,slots,touch,open:()=>!!S}};
+return {night,tune,awake,ACT,FORM,TR,isPlan,find,planOn,today,now,tracks,holiday,load,start,why,ext,findExt,lineHtml,brief,fixed,daySum,slots,touch,open:()=>!!S}};
