@@ -55,7 +55,13 @@ const fixT=x=>(x.wd||[]).map(d=>DN[d]).join(' und ')+(x.time?', '+x.time+(x.to?'
 function card(){
  const c=con(),r=(i,t,s,a,on)=>'<div class="it"><span class="ico">'+ic(i)+'</span><button class="tx" data-act="'+a+'">'+t+'<small>'+esc(s)+'</small></button><span class="st'+(on?' on':'')+'">'+(on?'verbunden':'verbinden')+'</span></div>';
  return C.card('Verbindungen','einmal einrichten',r('cal','iPhone-Kalender',c.cal?found('cal'):'Deine Termine kommen von selbst in den Plan','conCal',c.cal)+r('brain','Stundenplan und Prüfungen',c.school?found('school'):'Abo aus schulNetz','conSchool',c.school)+r('gym','Polar Flow',c.polar==='ok'?'Training und Schlaf kommen von selbst':c.polar?'Noch nicht angemeldet':'Training und Schlaf','conPolar',c.polar==='ok'))
- +C.card('Feste Termine','jede Woche',fixes().map(x=>'<div class="it"><span class="clk">'+ic('clock')+'</span><button class="tx" data-act="edit" data-id="'+esc(x.id)+'">'+esc(x.t)+'<small>'+esc(fixT(x))+'</small></button></div>').join('')+'<p class="mute small" style="margin:6px 0 10px">Schreib es so, wie du es sagen würdest.</p><form data-form="fixAdd"><textarea name="t" rows="2" aria-label="Fester Termin" placeholder="Jeden Dienstag und Donnerstag 19 bis 20:30 Uhr Fussballtraining ab 12.1."></textarea><button class="btn wide" style="margin-top:8px">Eintragen</button></form>')}
+ +C.card('Termine eintragen','so viele Zeilen du willst','<p class="mute small" style="margin-bottom:10px">Eine Zeile pro Termin, einmalig oder jede Woche. Du kannst auch eine ganze Liste einfügen.</p><form data-form="fixAdd"><textarea name="t" class="grow" rows="5" aria-label="Termine, eine Zeile pro Termin" placeholder="Jeden Dienstag 19 bis 20:30 Uhr Fussballtraining&#10;Match Samstag 14 Uhr&#10;12.1. 16:30 Zahnarzt"></textarea><button class="btn pri wide" style="margin-top:8px">Alle eintragen</button></form>'+mine())}
+/* Was schon eingetragen ist: zuerst jede Woche, dann die nächsten einzelnen Termine */
+let allEv=false;
+const line=(x,act)=>'<div class="it"><span class="clk">'+ic('clock')+'</span><button class="tx" data-act="edit" data-id="'+esc(x.id)+'">'+esc(x.t)+'<small>'+esc(whenT(x))+'</small></button>'+(act||'')+'</div>';
+const whenT=x=>x.k==='fix'?'Jeden '+fixT(x):x.k==='habit'?((x.days&&x.days.length?'Jeden '+x.days.map(d=>DN[d]).join(' und '):'Jeden Tag')+(x.time?', '+x.time+' Uhr':'')):C.nice(x.date)+(x.time?', '+x.time+(x.to?' bis '+x.to:'')+' Uhr':'');
+function mine(){const f=fixes(),e=C.items().filter(x=>x.k==='event'&&x.date>=TODAY).sort((a,b)=>a.date+(a.time||'')<b.date+(b.time||'')?-1:1),n=allEv?e.length:6;
+ return (f.length?'<div class="sec" style="margin-top:16px">Jede Woche</div>'+f.map(x=>line(x)).join(''):'')+(e.length?'<div class="sec" style="margin-top:16px">Einzelne Termine</div>'+e.slice(0,n).map(x=>line(x)).join('')+(e.length>n?'<button class="linkbtn" data-act="evAll">Alle '+e.length+' zeigen</button>':''):'')}
 const step=l=>'<ol class="pll" style="font-size:15.5px;margin:0 0 12px">'+l.map(x=>'<li>'+x+'</li>').join('')+'</ol>';
 function calSheet(n){
  const on=con()[n],sc=n==='school';
@@ -74,15 +80,38 @@ function extSheet(id){const x=coach.findExt(id);if(!x)return;C.openSheet(C.bh(es
 
 /* ---------- Sonntag: die neue Woche in zwei Minuten ---------- */
 const due=()=>{const m=WD===6&&C.hour()>=12?add(MON,7):WD===0?MON:null;return m&&!(X().wo||{})[m]?m:null};
-let wk=MON,neu=[];
+let wk=MON,neu=[],sunBad=[];
 const days=()=>[0,1,2,3,4,5,6].map(i=>add(wk,i)).filter(k=>k>=TODAY);
 const title=()=>wk>MON?'Nächste Woche':'Diese Woche';
 const prev=fix=>'<div class="wkp">'+days().map(k=>'<div><b>'+DN[wdOf(k)]+'</b><p>'+coach.daySum(k,fix).map((t,i)=>i?esc(t):'<span class="mute">'+esc(t)+'</span>').join('<br>')+'</p></div>').join('')+'</div>';
 function sunday(m){wk=m||due()||(WD>=4?add(MON,7):MON);neu=[];
- C.openSheet(C.bh(title())+'<p class="mute">Das weiss ich schon:</p>'+prev(1)+'<label class="fld">Kommt noch etwas Festes dazu?<textarea id="sunT" rows="4" placeholder="Match Samstag 14 Uhr&#10;Zahnarzt Dienstag 16:30&#10;Geschichte Prüfung am Donnerstag"></textarea></label><p class="small mute">Mit dem Mikrofon auf der Tastatur kannst du es einfach sagen.</p><div class="stack2"><button class="btn pri wide" data-act="sunGo">Woche bauen</button></div>')}
-function built(){C.openSheet(C.bh(title()+' steht')+(neu.length?'<p class="mute small">Neu eingetragen:</p>'+neu.map(x=>'<div class="it"><span class="tx">'+esc(x.t)+'<small>'+(x.k==='fix'?fixT(x):x.k==='habit'?'jeden Tag':C.nice(x.date)+(x.time?', '+x.time+' Uhr':''))+'</small></span><button class="x" data-act="sunDel" data-id="'+x.id+'" aria-label="'+esc(x.t)+' entfernen">'+ic('x')+'</button></div>').join(''):'')+prev(0)+'<div class="stack2"><button class="btn pri wide" data-act="sunOk">Passt so</button><button class="linkbtn" data-act="sunBack">Etwas fehlt noch</button></div>')}
-/* Text verstehen: was eine Uhrzeit oder einen Tag hat, ist ein fester Termin */
-function take(text,first){return C.parse(text).map(p=>{if(p.k==='todo'&&(p.time||/pr[üu]fung|\btest\b/i.test(p.t)))p.k='event';if(first&&p.k!=='habit'&&p.k!=='fix'&&p.date===TODAY&&first>TODAY&&!/heute/i.test(text)){if(p.k==='todo')p.date=first}if(p.k==='habit')delete p.date;return C.saveNew(p)})}
+ C.openSheet(C.bh(title())+'<p class="mute">Das weiss ich schon:</p>'+prev(1)+'<label class="fld">Kommt noch etwas Festes dazu?<textarea id="sunT" class="grow" rows="4" placeholder="Match Samstag 14 Uhr&#10;Zahnarzt Dienstag 16:30&#10;Geschichte Prüfung am Donnerstag"></textarea></label><p class="small mute">Mit dem Mikrofon auf der Tastatur kannst du es einfach sagen.</p><div class="stack2"><button class="btn pri wide" data-act="sunGo">Woche bauen</button></div>')}
+function built(){C.openSheet(C.bh(title()+' steht')+(sunBad.length?'<div class="note"><b>Nicht verstanden</b>'+sunBad.map(b=>'<p class="small" style="margin-top:6px">«'+esc(b[0].slice(0,80))+'»: '+b[1]+'</p>').join('')+'<button class="btn" data-act="sunBack">Verbessern</button></div>':'')+(neu.length?'<p class="mute small">Neu eingetragen:</p>'+neu.map(x=>'<div class="it"><span class="tx">'+esc(x.t)+'<small>'+esc(whenT(x))+'</small></span><button class="x" data-act="sunDel" data-id="'+x.id+'" aria-label="'+esc(x.t)+' entfernen">'+ic('x')+'</button></div>').join(''):'')+prev(0)+'<div class="stack2"><button class="btn pri wide" data-act="sunOk">Passt so</button><button class="linkbtn" data-act="sunBack">Etwas fehlt noch</button></div>')}
+/* Eine Zeile so aufräumen, dass auch eingefügte Listen gelesen werden: «Sa, 09.01.27, 14.00, Match» */
+const MO=['jan','feb','mär','apr','mai','jun','jul','aug','sep','okt','nov','dez'],LONG={mo:'Montag',di:'Dienstag',mi:'Mittwoch',do:'Donnerstag',fr:'Freitag',sa:'Samstag',so:'Sonntag'};
+function tidy(l){
+ l=l.replace(/[;,\t|]+/g,' ').replace(/^\s*[-•*]\s*/,'').replace(/\b(\d{4})-(\d\d)-(\d\d)\b/g,(_,y,m,d)=>+d+'.'+ +m+'.'+y)
+  .replace(/(\d{1,2})\.\s*(jan|feb|mär|apr|mai|jun|jul|aug|sep|okt|nov|dez)[a-zä]*\.?(?:\s+(20\d\d))?(?=\s|$)/gi,(_,d,m,y)=>d+'.'+(MO.indexOf(m.toLowerCase())+1)+'.'+(y||''))
+  .replace(/\b(\d{1,2})\.\s?(\d{1,2})\.\s?(\d\d)(?=\s|$)/g,'$1.$2.20$3').replace(/([^\d\s]{3})\.\s+/g,'$1 ').replace(/\s+/g,' ').trim();
+ /* Steht ein Datum da, braucht es den Wochentag nicht */
+ if(/\d{1,2}\.\s?\d{1,2}\.(20\d\d)?(\s|$)/.test(l)&&!/\bjede[nrs]?\b|tags\b/i.test(l))l=l.replace(/(^|\s)(?:am\s+)?(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|mo|di|mi|do|fr|sa|so)\.?(?=\s+(?:den\s+)?\d)/i,'$1').replace(/(^|\s)den(?=\s\d)/i,'$1').trim();
+ return l.replace(/^(mo|di|mi|do|fr|sa|so)\.?(?=\s+\d)/i,x=>LONG[x.slice(0,2).toLowerCase()])}
+const same=p=>C.items().find(x=>x.k===p.k&&x.t.toLowerCase()===p.t.toLowerCase()&&(x.time||'')===(p.time||'')&&(p.k==='fix'?String(x.wd)===String(p.wd):p.k==='habit'?String(x.days||'')===String(p.days||''):x.date===p.date));
+/* Text verstehen, Zeile für Zeile. strict: Ohne Tag ist es kein Termin. first: Tag für Aufgaben ohne Tag */
+function take(text,first,strict){
+ const neu=[],bad=[];let old=0;
+ for(const raw of String(text).split('\n')){if(!raw.trim())continue;const l=tidy(raw),ps=C.parse(l);
+  if(!ps.length){bad.push([raw.trim(),'Hier fehlt der Name.']);continue}
+  for(const p of ps){const one=p.k!=='habit'&&p.k!=='fix',gone=one&&p.date<TODAY,none=one&&p.date===TODAY&&!/heute/i.test(l)&&!/\d\.\s?\d/.test(l.replace(/\d{1,2}\.\d\d\s*uhr/i,''));
+   if(gone){bad.push([raw.trim(),'Dieses Datum ist vorbei.']);break}
+   if(none&&(strict||p.time)){bad.push([raw.trim(),'Welcher Tag?']);break}
+   if(one&&(strict||p.time||/pr[üu]fung|\btest\b/i.test(p.t)))p.k='event';if(none&&first&&first>TODAY)p.date=first;if(strict&&p.k==='habit'&&p.time){p.k='fix';p.wd=p.days&&p.days.length?p.days:[0,1,2,3,4,5,6];delete p.days}if(p.k==='habit')delete p.date;
+   if(same(p)){old++;continue}neu.push(C.saveNew(p))}}
+ return {neu,bad,old}}
+let last1={neu:[],bad:[],old:0};
+function result(){const r=last1;C.openSheet(C.bh(r.neu.length?pl(r.neu.length,'Termin','Termine')+' eingetragen':'Noch nichts eingetragen')+(r.old?'<p class="mute small">'+(r.old===1?'Einer war':r.old+' waren')+' schon eingetragen.</p>':'')
+ +(r.bad.length?'<div class="note" style="margin-top:10px"><b>'+(r.bad.length===1?'Eine Zeile habe':r.bad.length+' Zeilen habe')+' ich nicht verstanden</b>'+r.bad.map(b=>'<p class="small" style="margin-top:6px">«'+esc(b[0].slice(0,80))+'»: '+b[1]+'</p>').join('')+'<form data-form="fixBad"><textarea name="t" class="grow" rows="'+Math.min(8,r.bad.length+1)+'" aria-label="Zeilen verbessern" style="margin-top:10px">'+esc(r.bad.map(b=>b[0]).join('\n'))+'</textarea><button class="btn wide">Verbessert, nochmals versuchen</button></form></div>':'')
+ +r.neu.map(x=>line(x,'<button class="x" data-act="fixDel" data-id="'+x.id+'" aria-label="'+esc(x.t)+' entfernen">'+ic('x')+'</button>')).join('')+'<div class="stack2"><button class="btn pri wide" data-act="close">Fertig</button></div>')}
 const pill=()=>{const m=due();return m?'<section class="card nowc"><h2>'+(m>MON?'Nächste Woche':'Diese Woche')+' in 2 Minuten</h2><p class="mute" style="margin:6px 0 12px">Sag mir kurz, was Festes ansteht. Den Rest plane ich.</p><button class="btn pri wide" data-act="sun">Woche bauen</button></section>':''};
 
 const ACT={
@@ -92,13 +121,15 @@ const ACT={
  polNow:async()=>{msg('Einen Moment…');const d=await getPolar();if(d.error)msg(d.error,1);else if(d.state!=='ok')polarSheet();else{msg(d.new?'Neue Daten sind da.':'Alles aktuell.');C.soft()}},
  polOff:async()=>{const d=await getPolar({off:1});if(d.error){msg(d.error,1);return}C.closeSheet();C.render();C.toast('Getrennt.')},
  extHide:d=>{const x=X();x.hide=[...new Set((x.hide||[]).concat(d.t.toLowerCase()))];C.saveL();C.closeSheet();C.render();C.toast('Diese Termine zählen nicht mehr.')},
+ evAll:()=>{allEv=true;C.render()},fixDel:d=>{const x=C.it(d.id);if(x){x.del=1;C.put(x);C.saveL();C.render()}last1.neu=last1.neu.filter(n=>n.id!==d.id);result()},
  unhide:()=>{X().hide=[];C.saveL();C.render();C.toast('Alle Termine zählen wieder.')},
- sun:d=>sunday(d.m),sunBack:()=>sunday(wk),
- sunGo:()=>{const t=$('sunT').value.trim();if(t){neu=take(t,wk);C.saveL()}built()},
+ sun:d=>sunday(d.m),sunBack:()=>{const n=neu,t=sunBad.map(b=>b[0]).join('\n');sunday(wk);neu=n;$('sunT').value=t},
+ sunGo:()=>{const t=$('sunT').value.trim();sunBad=[];if(t){const r=take(t,wk);neu=neu.concat(r.neu);sunBad=r.bad;C.saveL()}built()},
  sunDel:d=>{const x=C.it(d.id);if(x){x.del=1;C.put(x);C.saveL()}neu=neu.filter(n=>n.id!==d.id);built()},
  sunOk:()=>{const x=X();x.wo={[wk]:1};C.saveL();C.closeSheet();C.week(wk);C.toast('Deine Woche steht. Jeden Morgen kommt der Tag als Mitteilung.')}};
 const FORM={
- fixAdd:f=>{const t=new FormData(f).get('t').trim();if(!t)return;const l=take(t);C.saveL();C.render();C.toast(l.length?l.map(x=>x.t).join(', ').slice(0,60)+' eingetragen.':'Das habe ich nicht verstanden.')},
+ fixAdd:f=>{const t=new FormData(f).get('t');if(!t.trim())return;last1=take(t,null,1);C.saveL();C.render();result()},
+ fixBad:f=>{const r=take(new FormData(f).get('t'),null,1);last1={neu:last1.neu.concat(r.neu),bad:r.bad,old:last1.old+r.old};C.saveL();C.render();result()},
  conLink:async f=>{const n=f.dataset.n,t=new FormData(f).get('t').trim();if(!t)return msg('Füge zuerst den Link ein.',1);msg('Ich lese den Kalender…');
   const e=await getCal({[n]:t});if(e){msg(e,1);return}con()[n]=1;C.saveL();C.closeSheet();C.render();C.toast('Verbunden: '+found(n)+'.')},
  polar:async f=>{const d=new FormData(f),id=d.get('id').trim(),secret=d.get('secret').trim();if(!id||!secret)return msg('Beide Felder braucht es.',1);msg('Einen Moment…');
@@ -106,6 +137,8 @@ const FORM={
   msg('Tippe jetzt auf den Knopf und erlaube den Zugriff. Danach kommst du zurück.');$('polGo').innerHTML='<a class="btn pri wide" style="text-decoration:none" href="'+esc(r.url)+'">Bei Polar anmelden</a>'}};
 document.addEventListener('change',async e=>{const n=e.target.dataset&&e.target.dataset.ics,f=n&&e.target.files[0];if(!f)return;
  const t=await f.text();if(!/^\s*\uFEFF?BEGIN:VCALENDAR/.test(t)){msg('Das ist keine Kalender-Datei.',1);return}takeIcs(n,t);con()[n]=2;C.saveL();C.closeSheet();C.render();C.toast('Gelesen: '+found(n)+'.')});
+/* Das Feld wächst mit den Zeilen */
+document.addEventListener('input',e=>{const t=e.target;if(t.classList&&t.classList.contains('grow')){t.style.height='auto';t.style.height=Math.min(t.scrollHeight+2,innerHeight*.6)+'px'}});
 /* Rückkehr von der Anmeldung bei Polar */
 const back=h=>{const m={ok:'Polar ist verbunden.',abgelaufen:'Die Anmeldung hat zu lange gedauert. Versuch es nochmals.',zustimmung:'Polar braucht noch deine Zustimmung. Bestätige sie im Polar-Konto und versuch es nochmals.',fehler:'Polar hat die Anmeldung abgelehnt. Prüfe Client ID und Secret.'}[h];if(!m)return;C.toast(m);if(h==='ok'){con().polar='ok';C.saveL()}};
 return {ACT,FORM,card,refresh,extSheet,pill,back,sunday,hiddenN:()=>(X().hide||[]).length,takePolar,takeIcs}};
