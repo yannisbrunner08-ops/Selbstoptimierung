@@ -63,7 +63,7 @@ const it=id=>coach.isPlan(id)?coach.find(id):/^c:/.test(id)?coach.findExt(id):L.
 const put=o=>{o.u=Date.now();o.c=o.c||TODAY;L.x.items[o.id]=o;return o};
 const goals=()=>P.goals.filter(g=>g.title);
 
-const HUB={$,esc,pad,add,diff,wdOf,monday,TODAY,clamp,pl,ic,DL,nice:k=>nice(k),DB:()=>DB,L:()=>L,P:()=>P,rec,day,goals,items,eventsOn:k=>eventsOn(k),todosOn:k=>todosOn(k),energy:k=>energy(k),card:(...a)=>card(...a),bh:t=>bh(t),openSheet:h=>openSheet(h),closeSheet:()=>closeSheet(),setDone:(...a)=>setDone(...a),saveL,saveDay,render:()=>render(),toast:m=>toast(m),
+const HUB={$,esc,key,pad,add,diff,wdOf,monday,TODAY,clamp,pl,ic,DL,nice:k=>nice(k),DB:()=>DB,L:()=>L,P:()=>P,rec,day,goals,items,eventsOn:k=>eventsOn(k),todosOn:k=>todosOn(k),energy:k=>energy(k),card:(...a)=>card(...a),bh:t=>bh(t),openSheet:h=>openSheet(h),closeSheet:()=>closeSheet(),setDone:(...a)=>setDone(...a),saveL,saveDay,render:()=>render(),toast:m=>toast(m),
  put:o=>put(o),it:id=>it(id),habitsOn:k=>habitsOn(k),isDone:(x,k)=>isDone(x,k),chk:(x,k)=>chk(x,k),row:(x,k)=>row(x,k),parse:t=>parse(t),saveNew:p=>saveNew(p),hour:()=>hour(),WD,MON,DN,url:'https://rnwhtelkqzdiolamfqsc.supabase.co',
  soft:()=>{if($('sheet').hidden&&!coach.open())render(true)},week:m=>{view='woche';wOff=Math.round(diff(MON,monday(m))/7);wSel=m>TODAY?m:TODAY;render();scrollTo(0,0)},online:()=>!!(sb&&user),fn:body=>sb.functions.invoke('push',{body})};
 const coach=Coach(HUB),connect=Connect(HUB,coach);

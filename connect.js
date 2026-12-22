@@ -5,7 +5,7 @@ window.Connect=function(C,coach){
 const {$,esc,add,diff,wdOf,TODAY,WD,MON,DL,DN,pl,ic}=C,X=()=>C.L().x,con=()=>X().con=X().con||{};
 const OLDFN='Die Server-Funktion «push» ist noch die alte. Veröffentliche sie in Supabase neu, dann geht es.';
 async function call(body){
- if(!C.online())return {error:'Melde dich zuerst an, sonst weiss der Server nicht, wem der Kalender gehört.'};
+ if(!C.online())return {error:'Melde dich zuerst an, sonst weiss der Server nicht, wem das gehört.'};
  const {data,error}=await C.fn(body);if(!error)return data||{};
  let m='';try{m=(await error.context.json()).error||''}catch(e){}
  return {error:m==='Unbekannt'?OLDFN:m||'Der Server ist gerade nicht erreichbar.'}}
@@ -57,10 +57,17 @@ async function getPolar(b){
  const s=d.state==='none'?undefined:d.state;if(con().polar!==s){con().polar=s;C.saveL()}
  if(d.state==='ok')d.new=takePolar(d);return d}
 
+/* ---------- Ladekabel: Zwei Kurzbefehle melden Einschlafen und Aufwachen ---------- */
+async function getPlug(b){
+ const d=await call(Object.assign({action:'sleep'},b));if(d.error)return d;
+ const on=d.state==='ok'?1:undefined;if(con().plug!==on){con().plug=on;C.saveL()}
+ for(const k in d.nights||{}){const n=d.nights[k];if(k>TODAY||diff(k,TODAY)>7||n.s==null)continue;const r=C.day(k),pb=n.s+1440;if(r.pb!==pb||r.pw!==n.w){r.pb=pb;if(n.w==null)delete r.pw;else r.pw=n.w;C.saveDay(k)}}
+ return d}
 /* Im Hintergrund auffrischen, höchstens alle 30 Minuten. Fehlt am Morgen noch der Schlaf von Polar, alle 5 Minuten. */
 let last=0;
 async function refresh(force){
- const c=con(),url=v=>v===1;if(!C.online()||!force&&Date.now()-last<(c.polar&&C.rec(TODAY).se==null&&new Date().getHours()<14?3e5:18e5))return;if(!url(c.cal)&&!url(c.school)&&!c.polar)return;last=Date.now();
+ const c=con(),url=v=>v===1;if(!C.online()||!force&&Date.now()-last<((c.polar&&C.rec(TODAY).se==null||c.plug&&C.rec(TODAY).pw==null)&&new Date().getHours()<14?3e5:18e5))return;if(!url(c.cal)&&!url(c.school)&&!c.polar&&!c.plug)return;last=Date.now();
+ if(c.plug)getPlug().then(()=>C.soft()).catch(()=>{}); /* zuerst: geht am schnellsten */
  try{await Promise.all([url(c.cal)||url(c.school)?getCal():0,c.polar?getPolar():0]);C.soft()}catch(e){}}
 
 /* ---------- Karte unter «Mehr» ---------- */
@@ -68,7 +75,7 @@ const fixes=()=>C.items().filter(x=>x.k==='fix');
 const fixT=x=>(x.wd||[]).map(d=>DN[d]).join(' und ')+(x.time?', '+x.time+(x.to?' bis '+x.to:'')+' Uhr':'')+(x.from&&x.from>TODAY?', ab '+C.nice(x.from):'')+(x.until?', bis '+C.nice(x.until):'');
 function card(){
  const c=con(),r=(i,t,s,a,on)=>'<div class="it"><span class="ico">'+ic(i)+'</span><button class="tx" data-act="'+a+'">'+t+'<small>'+esc(s)+'</small></button><span class="st'+(on?' on':'')+'">'+(on?'verbunden':'verbinden')+'</span></div>';
- return C.card('Verbindungen','einmal einrichten',r('cal','Deine Kalender',c.cal?found('cal'):'Deine Termine kommen von selbst in den Plan','conCal',c.cal)+r('brain','Stundenplan und Prüfungen',c.school?found('school'):'Abo aus schulNetz','conSchool',c.school)+r('gym','Polar Flow',c.polar==='ok'?'Training und Schlaf kommen von selbst':c.polar?'Noch nicht angemeldet':'Training und Schlaf','conPolar',c.polar==='ok'))
+ return C.card('Verbindungen','einmal einrichten',r('cal','Deine Kalender',c.cal?found('cal'):'Deine Termine kommen von selbst in den Plan','conCal',c.cal)+r('brain','Stundenplan und Prüfungen',c.school?found('school'):'Abo aus schulNetz','conSchool',c.school)+r('gym','Polar Flow',c.polar==='ok'?'Training und Schlaf kommen von selbst':c.polar?'Noch nicht angemeldet':'Training und Schlaf','conPolar',c.polar==='ok')+r('moon','Ladekabel am Bett',c.plug?'Meldet von selbst, wann du schläfst und aufstehst':'Wecker nach 8 Stunden und Tag ab dem Aufstehen','conPlug',c.plug))
  +C.card('Termine eintragen','so viele Zeilen du willst','<p class="mute small" style="margin-bottom:10px">Eine Zeile pro Termin, einmalig oder jede Woche. Du kannst auch eine ganze Liste einfügen.</p><form data-form="fixAdd"><textarea name="t" class="grow" rows="5" aria-label="Termine, eine Zeile pro Termin" placeholder="Jeden Dienstag 19 bis 20:30 Uhr Fussballtraining&#10;Match Samstag 14 Uhr&#10;12.1. 16:30 Zahnarzt"></textarea><button class="btn pri wide" style="margin-top:8px">Alle eintragen</button></form>'+mine())}
 /* Was schon eingetragen ist: zuerst jede Woche, dann die nächsten einzelnen Termine */
 let allEv=false;
@@ -97,6 +104,15 @@ function polarSheet(){
  C.openSheet(C.bh('Polar Flow')+(s==='ok'?'<p class="mute">Verbunden. Neue Trainings haken sich selbst ab, dein Schlaf steht unter «Mehr». Es kommt nur, was deine Uhr nach dem Verbinden überträgt.</p><p class="msg" id="conMsg" role="status"></p><div class="stack2"><button class="btn pri wide" data-act="polNow">Jetzt abrufen</button><button class="linkbtn" data-act="polOff">Verbindung trennen</button></div>'
   :step(['Öffne <a class="tl" target="_blank" rel="noopener" href="https://admin.polaraccesslink.com">admin.polaraccesslink.com</a> und melde dich mit deinem Polar-Konto an.','Erstelle dort einen Client. Der Name ist egal. Bei der Rückkehr-Adresse (Redirect URL) fügst du die Adresse hier unten ein.','Kopiere «Client ID» und «Client Secret» in die beiden Felder.'])
   +'<button class="btn wide" data-act="polCopy">Rückkehr-Adresse kopieren</button><form data-form="polar"><label class="fld">Client ID<input class="in" name="id" autocomplete="off" autocapitalize="off" spellcheck="false"></label><label class="fld">Client Secret<input class="in" name="secret" type="password" autocomplete="off"></label><div class="stack2"><button class="btn pri wide">Weiter zur Anmeldung bei Polar</button></div></form><p class="msg" id="conMsg" role="status"></p><div id="polGo"></div>'))}
+let plugL='';
+async function plugSheet(b){
+ C.openSheet(C.bh('Ladekabel am Bett')+'<p class="mute">Einen Moment…</p>');const d=await getPlug(Object.assign({on:1},b));if($('sheet').hidden)return;
+ if(d.error){C.openSheet(C.bh('Ladekabel am Bett')+'<p class="mute">'+esc(d.error)+'</p>');return}
+ plugL=d.link;const l=d.last,z=l&&new Date(l.at);
+ C.openSheet(C.bh('Ladekabel am Bett')+'<p class="mute">Einstecken heisst schlafen, ausstecken heisst wach. Der Wecker klingelt 8 Stunden nach dem Einschlafen, und dein Tag beginnt, wenn du wirklich aufstehst. An Schultagen gilt deine feste Zeit.</p><p class="small" style="margin:10px 0"><b>Letztes Signal:</b> '+(l?(l.e==='s'?'eingesteckt':'ausgesteckt')+', '+C.nice(C.key(z))+' um '+z.toTimeString().slice(0,5)+' Uhr':'noch keines')+'</p>'
+ +'<div class="fld">1. Beim Einstecken</div>'+step(['Kopiere den Link hier unten.','App «Kurzbefehle», unten «Automation», dann «+», dann «Ladegerät». Wähle «Ist verbunden» und «Sofort ausführen», dann «Weiter» und «Neue leere Automation».','Aktion «Inhalte von URL abrufen»: Link einsetzen.','Aktion «Zahlen aus Eingabe abrufen».','Aktion «Wenn»: Zahlen «ist grösser als» 0.','Zwischen «Wenn» und «Sonst»: Aktion «Timer starten», als Dauer die Variable «Zahlen» wählen, Einheit Minuten.'])
+ +'<button class="btn wide" data-act="plugC" data-e="s">Link fürs Einstecken kopieren</button><div class="fld">2. Beim Ausstecken</div>'+step(['Kopiere den zweiten Link.','Nochmals «+», «Ladegerät», aber «Ist getrennt» und «Sofort ausführen».','Aktion «Inhalte von URL abrufen»: zweiten Link einsetzen.','Darunter die Aktion «App öffnen» mit Polar Flow, damit die Uhr ihre Daten schickt.'])
+ +'<button class="btn wide" data-act="plugC" data-e="w">Link fürs Ausstecken kopieren</button><div class="fld">3. Testen</div><p class="mute small">Tippe auf den Knopf und steck das Kabel ein. Nach einer Minute muss der Timer klingeln. Erlaube dabei alles, was das iPhone fragt. Lass deinen normalen Wecker an Schultagen trotzdem an.</p><div class="stack2"><button class="btn pri wide" data-act="plugT">'+(b&&b.test?'Test läuft 10 Minuten, jetzt einstecken':'Test starten')+'</button><button class="linkbtn" data-act="plugOff">Links löschen</button></div><p class="msg" id="conMsg" role="status"></p>')}
 /* Ein Termin aus dem Kalender: beachten oder nicht */
 function extSheet(id){const x=coach.findExt(id);if(!x)return;C.openSheet(C.bh(esc(x.t))+'<p class="mute">'+C.nice(x.date)+(x.time?', '+x.time+' bis '+x.to+' Uhr':'')+'. Kommt aus '+(x.src==='school'?'deinem Stundenplan':'deinem Kalender'+(cals().find(c=>c.id===x.c)?' «'+esc(cals().find(c=>c.id===x.c).name)+'»':''))+'. Ändern kannst du ihn dort.</p><div class="stack2"><button class="btn wide" data-act="extHide" data-t="'+esc(x.t)+'">Termine mit diesem Namen nicht beachten</button><button class="linkbtn" data-act="close">Schliessen</button></div>')}
 
@@ -137,7 +153,9 @@ function result(){const r=last1;C.openSheet(C.bh(r.neu.length?pl(r.neu.length,'T
 const pill=()=>{const m=due();return m?'<section class="card nowc"><h2>'+(m>MON?'Nächste Woche':'Diese Woche')+' in 2 Minuten</h2><p class="mute" style="margin:6px 0 12px">Sag mir kurz, was Festes ansteht. Den Rest plane ich.</p><button class="btn pri wide" data-act="sun">Woche bauen</button></section>':''};
 
 const ACT={
- conCal:()=>calSheet(),conSchool:()=>schoolSheet(),conPolar:()=>polarSheet(),
+ conCal:()=>calSheet(),conSchool:()=>schoolSheet(),conPolar:()=>polarSheet(),conPlug:()=>plugSheet(),plugT:()=>plugSheet({test:1}),
+ plugC:async d=>{try{await navigator.clipboard.writeText(plugL+d.e);C.toast('Kopiert. Behalte den Link für dich.')}catch(e){msg(plugL+d.e)}},
+ plugOff:async()=>{const d=await getPlug({off:1});if(d.error){msg(d.error,1);return}C.closeSheet();C.render();C.toast('Gelöscht. Entferne auch die beiden Automationen.')},
  conOff:async()=>{if(con().school===1){const d=await getCal({links:{school:''}});if(d.error){msg(d.error,1);return}}const x=X();delete x.con.school;if(x.cal)delete x.cal.school;C.saveL();C.closeSheet();C.render();C.toast('Getrennt.')},
  calDel:async(d,b)=>{const c=cals().find(x=>x.id===d.id);if(!c)return;if(!b.dataset.sure){b.dataset.sure=1;msg('Tippe nochmals auf das Kreuz, um «'+c.name+'» zu trennen.');return}
   if(c.file){const list=cals().filter(x=>x!==c);setCal({list,cal:{ev:evs().filter(e=>e.c!==c.id)}});if(!list.length)delete con().cal;C.saveL()}else{msg('Einen Moment…');const r=await getCal({remove:c.id});if(r.error){msg(r.error,1);return}}
@@ -170,4 +188,4 @@ document.addEventListener('change',async e=>{const n=e.target.dataset&&e.target.
 document.addEventListener('input',e=>{const t=e.target;if(t.classList&&t.classList.contains('grow')){t.style.height='auto';t.style.height=Math.min(t.scrollHeight+2,innerHeight*.6)+'px'}});
 /* Rückkehr von der Anmeldung bei Polar */
 const back=h=>{const m={ok:'Polar ist verbunden.',abgelaufen:'Die Anmeldung hat zu lange gedauert. Versuch es nochmals.',zustimmung:'Polar braucht noch deine Zustimmung. Bestätige sie im Polar-Konto und versuch es nochmals.',fehler:'Polar hat die Anmeldung abgelehnt. Prüfe Client ID und Secret.'}[h];if(!m)return;C.toast(m);if(h==='ok'){con().polar='ok';C.saveL()}};
-return {ACT,FORM,card,refresh,extSheet,pill,back,sunday,hiddenN:()=>(X().hide||[]).length,takePolar}};
+return {ACT,FORM,getPlug,card,refresh,extSheet,pill,back,sunday,hiddenN:()=>(X().hide||[]).length,takePolar}};
