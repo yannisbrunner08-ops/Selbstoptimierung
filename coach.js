@@ -129,13 +129,14 @@ const usualBed=k=>{const p=plan8();return Math.min(late12(mins((block(add(k,1))?
    1. Polar kennt die echte Einschlafzeit (days[..].sb am Morgen danach).  2. Die App war nachts offen (days[..].aw).  3. Ein später Termin im Kalender. */
 function outOn(k){
  const base=usualBed(k),n=C.rec(add(k,1)),far=m=>m>base+60?m:0;
- if(n.sb!=null)return far(n.sb);
+ if(n.sb!=null)return far(n.sb);if(n.pb!=null)return far(n.pb); /* pb und pw: Ladekabel ein- und ausgesteckt */
  const cal=C.eventsOn(k).filter(x=>x.time&&mins(x.time)>=1020).map(x=>{const a=mins(x.time),t=x.over?Math.min(x.over,a+600):x.to?mins(x.to):a+(a>=1200?180:DUR(x));return (t<=a?t+1440:t)+way()+15});
  return far(Math.max(0,C.rec(k).aw||0,...cal))}
 function night(k){
  const p=plan8(),b=block(k),o=outOn(add(k,-1)),r=C.rec(k),bed=usualBed(k),out=outOn(k);let wake=mins((b?p.school:p.free)[1]),real=0;
- if(o&&!b)wake=clamp(Math.ceil((o+480-1440)/15)*15,wake,540); /* 8 Stunden dazu, aber spätestens 9 Uhr, sonst schläfst du am nächsten Abend nicht ein */
- if(r.se!=null){real=1;if(r.se>wake+20||o)wake=clamp(Math.ceil(r.se/5)*5,240,780)} /* Polar weiss, wann du wirklich aufgewacht bist */
+ if(o&&!b)wake=clamp(Math.ceil((o+480-1440)/5)*5,wake,660); /* genau 8 Stunden dazu, aber nie später als 11 Uhr */
+ if(!b&&r.pb!=null)wake=clamp(r.pb+495-1440,240,660); /* dann klingelt auch der Wecker */
+ const up=r.se!=null?r.se:r.pw;if(up!=null&&!b){real=r.se!=null?1:2;wake=clamp(Math.ceil(up/5)*5,240,840)} /* wirklich aufgewacht. An Schultagen gilt immer die feste Zeit */
  return {wake,real,bed:out||bed,end:bed,out,nap:!b&&(r.slp&&r.sl!=null?r.sl<6.5:o?o+450-1440>wake:false),coffee:bed-540}}
 const tired=()=>{const r=C.rec(TODAY);return !!r.slp&&r.sl!=null&&r.sl<6.5};
 /* Alle zwei Wochen: Schläfst du laut Polar im Schnitt zu wenig, rückt die Bettzeit 15 Minuten nach vorn. Nie weniger als 8 Stunden im Bett. */
@@ -189,7 +190,7 @@ function dayline(k){
   let m=Math.ceil(Math.max(from,x.per==='a'?1080:x.per==='n'?720:0)/15)*15,g=0;while(g++<60){const c=busy.find(z=>m<z[1]&&m+30>z[0]);if(!c)break;m=Math.ceil(c[1]/15)*15}
   if(m+30<=N.bed-15&&k>=TODAY){put(m,m+30,'item',x.t,{x});busy.push([m-5,m+35])}else loose.push(x)});
  L.sort((p,q)=>p.a-q.a||p.b-q.b);
- if(!L.length||N.wake<=L[0].a)L.unshift({a:N.wake,b:N.wake+30,y:'wake',t:'Aufstehen',s:(N.real?'Laut Polar. ':outOn(add(k,-1))?'Später, weil der Abend davor länger wird. ':'')+'Gleich Licht an oder kurz raus, Wasser trinken, essen.'});
+ if(!L.length||N.wake<=L[0].a)L.unshift({a:N.wake,b:N.wake+30,y:'wake',t:'Aufstehen',s:(N.real===1?'Laut Polar. ':N.real?'Laut Ladekabel. ':outOn(add(k,-1))&&!block(k)?'Später, weil der Abend davor länger wird. ':'')+'Gleich Licht an oder kurz raus, Wasser trinken, essen.'});
  const lu=L.find(l=>l.t==='Mittagessen');if(lu)lu.s=lu.a<=N.coffee-30?'Koffein nur bis '+hm(N.coffee)+' Uhr, sonst schläfst du schlechter.':'Ab jetzt kein Koffein mehr, sonst schläfst du schlechter.';
  if(N.bed<=1440&&!L.some(l=>l.b>N.bed-30))L.push({a:N.bed-30,b:N.bed,y:'calm',t:'Runterfahren',s:'Tasche und Kleider bereit, Handy weg, Licht runter.'});
  const out=[];let e=0;L.forEach(l=>{if(out.length&&l.a-e>=60)out.push({a:e,b:l.a,y:'free',t:span(l.a-e)+' frei'});out.push(l);e=Math.max(e,l.b)});
@@ -370,10 +371,10 @@ function awake(){const m=nowM();if(m>=240||m<0)return;const k=add(TODAY,-1),r=C.
 function slpSheet(){
  const p=plan8(),a=X().sla||{};
  C.openSheet(C.bh('Schlaf')+'<p class="mute small">Schultage und freie Tage liegen nah beieinander, darum schläfst du schneller ein und bist am Montag nicht müde. Geplant sind immer mindestens 8 Stunden: Schlaf ist die Zeit, in der Gelerntes und Training hängen bleiben.</p>'
-  +'<p class="mute small">Warst du länger weg, merkt die App das selbst: am späten Termin im Kalender und an der Einschlafzeit von Polar. Dann lässt sie dich bis zu 8 Stunden schlafen, plant den Tag leichter und schiebt alles nach hinten. Kommen die Daten der Uhr erst später, passt sie den Plan dann an.</p>'
+  +'<p class="mute small">Warst du länger weg, merkt die App das selbst: am späten Termin im Kalender und am Ladekabel oder an Polar. Dann lässt sie dich 8 Stunden schlafen, plant den Tag leichter und schiebt alles nach hinten. Kommen die Daten der Uhr erst später, passt sie den Plan dann an.</p>'
   +'<form data-form="slp">'+[['school','Schultag'],['free','Freier Tag']].map(x=>'<div class="fld">'+x[1]+'</div><div class="pair"><label class="fld">Ins Bett<input type="time" required name="b_'+x[0]+'" value="'+p[x[0]][0]+'"></label><label class="fld">Aufstehen<input type="time" required name="w_'+x[0]+'" value="'+p[x[0]][1]+'"></label></div>').join('')
   +'<label class="fld">Schulweg in Minuten, von Tür zu Tür<input type="number" name="way" inputmode="numeric" min="5" max="120" value="'+way()+'"></label>'
-  +'<p class="small mute">'+(a.v?'Polar zeigt im Schnitt '+String(a.v).replace('.',',')+' Stunden Schlaf. '+(a.m?'Deine Bettzeit liegt darum '+a.m+' Minuten früher.':'Deine Bettzeit passt.'):'Sobald Polar 10 Nächte gemessen hat, passt die App deine Bettzeit in Schritten von 15 Minuten an.')+'</p><div class="stack2"><button class="btn pri wide">Speichern</button></div></form>')}
+  +'<p class="small mute">'+(a.v?'Polar zeigt im Schnitt '+String(a.v).replace('.',',')+' Stunden Schlaf. '+(a.m?'Deine Bettzeit liegt darum '+a.m+' Minuten früher.':'Deine Bettzeit passt.'):'Sobald Polar 10 Nächte gemessen hat, passt die App deine Bettzeit in Schritten von 15 Minuten an.')+'</p><div class="stack2"><button class="btn pri wide">Speichern</button><button type="button" class="btn wide" data-act="conPlug">Ladekabel meldet Schlafen und Aufstehen</button></div></form>')}
 const touch=()=>{X().cfgu=Date.now();C.saveL()};
 function extra(t,min,ty){const n=count(t),o=make(t,TODAY,n,min&&min<=15);if(ty)o.ty=ty;o.id='p:'+t+':'+TODAY+':'+Date.now().toString(36);o.xt=1;if(min)o.min=Math.min(o.min,min);if(min===5)o.cards=6;return o}
 

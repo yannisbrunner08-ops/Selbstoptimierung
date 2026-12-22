@@ -328,6 +328,7 @@ export function termMsg(c: Ctx, i: number): Msg | null {
 export function dayMsg(data: any, date: string): Msg | null {
   const d = data?.days?.[date], tl: string[] = Array.isArray(d?.tl) ? d.tl : [];
   if (!tl.length || d.off) return null;
+  if (d.moved) return { title: `Guten Morgen, dein Tag startet um ${Math.floor(d.wk / 60)}:${String(d.wk % 60).padStart(2, "0")}`, body: "Tippe hier: Der Plan ist an deine Aufstehzeit angepasst.", tag: "day" };
   return { title: `Dein Tag steht: ${tl.length} ${tl.length === 1 ? "Sache" : "Sachen"}`, body: tl.slice(0, 12).join("\n") + (tl.length > 12 ? `\nund ${tl.length - 12} mehr` : ""), tag: "day" };
 }
 /** Sonntag um 17 Uhr: kurz fragen, was die neue Woche Festes bringt. Entfällt, wenn sie schon steht */
@@ -495,11 +496,12 @@ async function runCron(db: any) {
     const { data: row } = await db.from("app_state").select("data").eq("user_id", uid).maybeSingle();
     const data = row?.data || {};
     if (data.notify && data.notify.on === false) continue;
-    const { L, list } = messagesFor(data, uid, now);
+    const today = local(now, data.notify?.tz || DEF.tz).date;
+    const { L, list } = messagesFor(awakeFix(data, await getKey(db, "slp:" + uid), today), uid, now);
     // fällig: in den letzten 30 Minuten (falls ein Lauf etwas später kommt)
     for (const e of list) {
       if (!e.msg || e.at > L.min || e.at <= L.min - 30) continue;
-      const slot = L.date + "|" + e.id + "|" + e.at;
+      const slot = L.date + "|" + e.id + (e.kind === "day" ? "" : "|" + e.at); // der Tagesplan kommt nur einmal
       const { error } = await db.from("push_log").insert({ user_id: uid, slot });
       if (error) continue; // schon geschickt
       sent += await send(db, byUser[uid], { ...e.msg, tag: e.msg.tag || e.kind });
@@ -669,10 +671,80 @@ async function polarBack(db: any, q: URLSearchParams) {
   return to("ok");
 }
 
+/* ---------- Schlaf über das Ladekabel ----------
+   Zwei Kurzbefehle auf dem iPhone rufen einen geheimen Link auf: e=s beim Einstecken, e=w beim Ausstecken.
+   Gespeichert wird pro Nacht (Datum des Morgens): s = eingesteckt, w = wach, u = zuletzt ausgesteckt.
+   Alles in Minuten ab Mitternacht dieses Morgens, vor Mitternacht also negativ. */
+type Night = { s?: number; w?: number; u?: number };
+type Slp = { key: string; nights: Record<string, Night>; last?: { e: string; at: number }; test?: number };
+const SLEEP = 495; // 8 Stunden Schlaf und 15 Minuten zum Einschlafen
+const LATEST = 660; // nie später als 11 Uhr
+/** Wann soll er an diesem Morgen aufstehen? An Schultagen gilt immer die feste Zeit */
+export function wakeGoal(data: any, date: string, wd: number, s: number) {
+  const free = data?.days?.[date]?.free ?? wd >= 5;
+  if (free) return Math.min(s + SLEEP, LATEST);
+  const own = toMin(data?.learn?.x?.sleep?.school?.[1] || data?.profile?.a?.wake?.school || "");
+  return isNaN(own) ? wakeTime(data, date, wd, { ...DEF, ...(data?.notify || {}) }) : own;
+}
+/** Ein Signal vom Kabel verarbeiten. Antwort: Minuten bis zum Wecker, 0 heisst kein Wecker */
+export function plug(p: Slp, e: string, data: any, now: Date): number {
+  const tz = data?.notify?.tz || DEF.tz, L = local(now, tz), m = L.min;
+  p.last = { e, at: now.getTime() };
+  if (e === "s") {
+    if (p.test && now.getTime() < p.test) return 1; // Probelauf: Der Wecker klingelt nach einer Minute
+    if (m >= 300 && m < 1245) return 0; // am Tag wird nur geladen
+    const M = m >= 720 ? local(new Date(now.getTime() + 864e5), tz) : L, s = m >= 720 ? m - 1440 : m, n = p.nights[M.date];
+    // Nur kurz ausgesteckt und wieder zurück: Die Nacht geht weiter, der erste Wecker läuft noch
+    if (n?.s != null && n.u != null && s - n.u < 30 && n.u - n.s >= 90) { delete n.w; return 0; }
+    p.nights[M.date] = { s };
+    for (const k of Object.keys(p.nights).sort().slice(0, -20)) delete p.nights[k];
+    return Math.max(1, wakeGoal(data, M.date, M.wd, s) - s);
+  }
+  const M = m >= 1245 ? local(new Date(now.getTime() + 864e5), tz) : L, n = p.nights[M.date], at = m >= 1245 ? m - 1440 : m;
+  if (n?.s == null || n.w != null) return 0;
+  n.u = at;
+  // Wach zählt erst nach 5 Stunden und zwischen 4 und 14 Uhr, sonst war es nur kurz in der Nacht oder am Tag
+  if (at >= 240 && at < 840 && at - n.s >= 300) n.w = at;
+  return 0;
+}
+/** Der Tagesplan am Morgen wartet, bis er wach ist, und nennt die echte Zeit */
+export function awakeFix(data: any, p: Slp | null, date: string) {
+  const n = p?.nights?.[date], d = data?.days?.[date];
+  if (n?.s == null || !d || !d.free) return data;
+  const wk = n.w ?? Math.min(n.s + SLEEP, LATEST);
+  return { ...data, days: { ...data.days, [date]: { ...d, wk, moved: typeof d.wk === "number" && Math.abs(wk - d.wk) > 30 } } };
+}
+async function plugIn(db: any, q: URLSearchParams) {
+  const txt = (s: string, c = 200) => new Response(s, { status: c, headers: { "Content-Type": "text/plain", "Cache-Control": "no-store" } });
+  const [uid, key] = String(q.get("s")).split("~"), e = q.get("e");
+  if (!/^[0-9a-f-]{36}$/.test(uid) || !key || (e !== "s" && e !== "w")) return txt("0", 400);
+  const p: Slp | null = await getKey(db, "slp:" + uid);
+  if (!p || p.key !== key) return txt("0", 403);
+  const { data: row } = await db.from("app_state").select("data").eq("user_id", uid).maybeSingle();
+  const r = plug(p, e, row?.data || {}, new Date());
+  await setKey(db, "slp:" + uid, p);
+  return txt(String(r));
+}
+async function sleepLink(db: any, uid: string, b: any) {
+  const k = "slp:" + uid;
+  if (b.off) { await delKey(db, k); return { state: "none" }; }
+  let p: Slp | null = await getKey(db, k);
+  if (!p && !b.on) return { state: "none" };
+  if (!p || b.test) {
+    p = p || { key: crypto.randomUUID().replace(/-/g, ""), nights: {} };
+    if (b.test) p.test = Date.now() + 10 * 6e4;
+    await setKey(db, k, p);
+  }
+  return { state: "ok", link: `${CALLBACK}?s=${uid}~${p.key}&e=`, nights: p.nights, last: p.last || null };
+}
+
 async function handler(req: Request) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const db = createClient(URL_, adminKey(), { auth: { persistSession: false } });
-  if (req.method === "GET") return await polarBack(db, new URL(req.url).searchParams);
+  if (req.method === "GET") {
+    const q = new URL(req.url).searchParams;
+    return q.has("s") ? await plugIn(db, q) : await polarBack(db, q);
+  }
   const cfg = await config(db);
   let body: any = {};
   try { body = await req.json(); } catch (_) { /* leer */ }
@@ -684,10 +756,10 @@ async function handler(req: Request) {
     return json({ sent: await runCron(db) });
   }
 
-  if (body.action === "cal" || body.action === "polar") {
+  if (body.action === "cal" || body.action === "polar" || body.action === "sleep") {
     const uid = await userId(db, req);
     if (!uid) return json({ error: "Nicht angemeldet" }, 401);
-    return json(body.action === "cal" ? await calendars(db, uid, body) : await polar(db, uid, body));
+    return json(body.action === "cal" ? await calendars(db, uid, body) : body.action === "sleep" ? await sleepLink(db, uid, body) : await polar(db, uid, body));
   }
 
   // Test-Mitteilung für den angemeldeten Benutzer
