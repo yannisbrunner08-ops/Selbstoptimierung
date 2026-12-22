@@ -1,6 +1,6 @@
 // Offline-Speicher: Die App-Dateien werden auf dem Gerät gespeichert.
-const CACHE = 'selbstoptimierung-v11';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './vendor/supabase.js', './interview.js?v=11', './plans.js?v=11', './coach.js?v=11', './app.js?v=11', './app.css?v=11', './fonts/figtree.woff2', './fonts/barlow700.woff2', './fonts/dmserif.woff2', './fonts/mono500.woff2'];
+const CACHE = 'selbstoptimierung-v12';
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './vendor/supabase.js', './interview.js?v=12', './plans.js?v=12', './cal.js?v=12', './coach.js?v=12', './connect.js?v=12', './app.js?v=12', './app.css?v=12', './fonts/figtree.woff2', './fonts/barlow700.woff2', './fonts/dmserif.woff2', './fonts/mono500.woff2'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
   self.skipWaiting();

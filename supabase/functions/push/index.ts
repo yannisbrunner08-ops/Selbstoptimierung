@@ -1,6 +1,8 @@
 // Supabase Edge Function "push": schickt die Mitteilungen aufs Handy.
 // Supabase Cron ruft sie alle 15 Minuten auf. Sie schaut für jedes Abo nach,
-// ob gerade eine Mitteilung fällig ist (Satz, Überraschung oder strenger Antreiber).
+// ob gerade eine Mitteilung fällig ist (Tagesplan, Satz, Überraschung oder strenger Antreiber).
+// Dazu holt sie für die App den Kalender, den Stundenplan und die Polar-Daten.
+// Links und Schlüssel liegen nur in der Tabelle push_config, die nur der Server lesen darf.
 import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -57,7 +59,7 @@ function shuffle<T>(a: T[], r: () => number) {
 }
 
 /* ---------- Was ist heute wann fällig? ---------- */
-export type Ev = { id: string; at: number; kind: "fix" | "extra" | "check" | "plan" | "twice" | "term" | "bed"; i: number; task?: string };
+export type Ev = { id: string; at: number; kind: "fix" | "extra" | "check" | "plan" | "twice" | "term" | "bed" | "day" | "week"; i: number; task?: string };
 export function dayPlan(cfg: typeof DEF, date: string, wd: number, uid: string): Ev[] {
   const we = wd >= 5;
   const ws = toMin(cfg.weStart || DEF.weStart);
@@ -88,7 +90,7 @@ export function dayPlan(cfg: typeof DEF, date: string, wd: number, uid: string):
 }
 
 /* ---------- Texte ---------- */
-type Task = { id: string; t: string; p?: number; g?: string };
+type Task = { id: string; t: string; p?: number; g?: string; m?: number };
 type Msg = { title: string; body: string; tag?: string };
 
 export function context(data: any, date: string) {
@@ -309,6 +311,7 @@ export function planMsg(c: Ctx, task: string): Msg | null {
   if (c.off || c.done[task]) return null;
   const t = c.list.find((x) => x.id === task);
   if (!t) return null;
+  if (String(t.id).startsWith("p:") && t.m) return { title: `Jetzt: ${trim(t.t)}`, body: `${t.m} Minuten. Tippen und anfangen.`, tag: "plan" };
   return { title: "Dein Plan: jetzt", body: `Wenn ${lc(trim(c.plans[task]))}, dann «${trim(t.t)}». Es ist so weit. Kein Nachdenken, einfach anfangen.`, tag: "plan" };
 }
 
@@ -319,6 +322,24 @@ export function termMsg(c: Ctx, i: number): Msg | null {
   const at = planTime(t);
   const what = trim(t.replace(/^\s*([01]?\d|2[0-3])(?:[:.][0-5]\d|\s*uhr)\s*/i, "")) || "Termin";
   return { title: `In 1 Stunde: ${what}`, body: `Um ${at != null ? hhmm(at) : ""} Uhr: ${what}. Plan deine Aufgaben drumherum. Was erledigst du vorher noch?`, tag: "term" };
+}
+
+/** Der ganze Tag am Morgen. Die App schreibt den Ablauf in days[datum].tl */
+export function dayMsg(data: any, date: string): Msg | null {
+  const d = data?.days?.[date], tl: string[] = Array.isArray(d?.tl) ? d.tl : [];
+  if (!tl.length || d.off) return null;
+  return { title: `Dein Tag steht: ${tl.length} ${tl.length === 1 ? "Sache" : "Sachen"}`, body: tl.slice(0, 7).join("\n") + (tl.length > 7 ? `\nund ${tl.length - 7} mehr` : ""), tag: "day" };
+}
+/** Sonntag um 17 Uhr: kurz fragen, was die neue Woche Festes bringt. Entfällt, wenn sie schon steht */
+export function weekMsg(data: any, date: string): Msg | null {
+  const next = new Date(Date.parse(date + "T12:00:00Z") + 864e5).toISOString().slice(0, 10);
+  if (data?.learn?.x?.wo?.[next]) return null;
+  return { title: "Nächste Woche in 2 Minuten", body: "Match, Prüfung oder Termin? Sag es kurz der App, den Rest plant sie.", tag: "week" };
+}
+function wakeTime(data: any, date: string, wd: number, cfg: typeof DEF) {
+  const w = data?.profile?.a?.wake || {}, free = data?.days?.[date]?.free ?? wd >= 5;
+  const t = free ? w.we : w.school, m = t ? toMin(t) : NaN;
+  return isNaN(m) ? Math.max(toMin((cfg.times || DEF.times)[0] || "07:30"), wd >= 5 ? toMin(cfg.weStart || DEF.weStart) : 0) : m;
 }
 
 /** Bettzeit aus dem Interview: Vor einem Schultag die Schul-Bettzeit, sonst die vom Wochenende */
@@ -354,7 +375,19 @@ export function messagesFor(data: any, uid: string, now: Date) {
   const cfg = { ...DEF, ...(data?.notify || {}) };
   const L = local(now, cfg.tz || DEF.tz);
   const c = context(data, L.date);
-  const ev = dayPlan(cfg, L.date, L.wd, uid);
+  let ev = dayPlan(cfg, L.date, L.wd, uid);
+  if (dayMsg(data, L.date)) {
+    // Der Tagesplan ersetzt den ersten Satz am Morgen, damit nicht zwei Mitteilungen kommen
+    const at = wakeTime(data, L.date, L.wd, cfg);
+    ev = ev.filter((e) => !(e.kind === "fix" && Math.abs(e.at - at) < 90));
+    ev.push({ id: "d0", at, kind: "day", i: 0 });
+    ev.sort((a, b) => a.at - b.at);
+  }
+  if (L.wd === 6 && weekMsg(data, L.date)) {
+    ev = ev.filter((e) => !(e.kind === "fix" && Math.abs(e.at - 1020) < 45));
+    ev.push({ id: "w0", at: 1020, kind: "week", i: 0 });
+    ev.sort((a, b) => a.at - b.at);
+  }
   if (cfg.strict !== false) {
     // Plan-Erinnerungen zur Uhrzeit aus dem Wenn-dann-Plan
     for (const t of c.list) {
@@ -371,7 +404,18 @@ export function messagesFor(data: any, uid: string, now: Date) {
     ev.sort((a, b) => a.at - b.at);
   }
   const used = new Set<string>();
-  const nFix = ev.filter((e) => e.kind === "fix").length;
+  // Sätze neu durchzählen, damit der letzte des Tages der Abendsatz bleibt
+  let nFix = ev.some((e) => e.kind === "day") ? 1 : 0;
+  ev = ev.map((e) => (e.kind === "fix" ? { ...e, i: nFix++ } : e));
+  // Der Antreiber schaut nur auf das, was laut Plan schon dran war
+  const check = (e: Ev) => {
+    const due = c.list.filter((t) => {
+      const at = c.plans[t.id] ? planTime(c.plans[t.id]) : null;
+      return at == null || at + 30 <= e.at;
+    });
+    if (due.length < c.list.length && due.every((t) => c.done[t.id])) return null;
+    return checkMsg({ ...c, list: due }, e.at, L.date, uid, e.at === lastCheck, e.i);
+  };
   const lastCheck = Math.max(...ev.filter((e) => e.kind === "check").map((e) => e.at));
   return {
     L, cfg,
@@ -380,10 +424,12 @@ export function messagesFor(data: any, uid: string, now: Date) {
       msg: e.kind === "fix" ? fixMsg(c, e.i, nFix, L.date, uid, used)
         : e.kind === "extra" ? extraMsg(c, e.i, L.date, uid, used)
         : e.kind === "plan" ? planMsg(c, e.task!)
+        : e.kind === "day" ? dayMsg(data, L.date)
+        : e.kind === "week" ? weekMsg(data, L.date)
         : e.kind === "twice" ? twiceMsg(c)
         : e.kind === "term" ? termMsg(c, e.i)
         : e.kind === "bed" ? bedMsg(c, rng(uid + L.date + "b"))
-        : checkMsg(c, e.at, L.date, uid, e.at === lastCheck, e.i),
+        : check(e),
     })),
   };
 }
@@ -397,10 +443,11 @@ function adminKey() {
   } catch (_) { /* alte Schlüssel */ }
   return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 }
+const CALLBACK = URL_ + "/functions/v1/push";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
 };
 const json = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 
@@ -459,9 +506,138 @@ async function runCron(db: any) {
   return sent;
 }
 
+/* ---------- Kalender, Stundenplan und Polar ---------- */
+const APP = "https://yannisbrunner08-ops.github.io/Selbstoptimierung/";
+const getKey = async (db: any, k: string) => {
+  const { data } = await db.from("push_config").select("v").eq("k", k).maybeSingle();
+  try { return data ? JSON.parse(data.v) : null; } catch (_) { return null; }
+};
+const setKey = async (db: any, k: string, v: unknown) => {
+  const { error } = await db.from("push_config").upsert({ k, v: JSON.stringify(v) });
+  if (error) throw new Error("Speichern hat nicht geklappt: " + error.message);
+};
+const delKey = (db: any, k: string) => db.from("push_config").delete().eq("k", k);
+async function userId(db: any, req: Request) {
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  const { data } = await db.auth.getUser(token);
+  return data?.user?.id || null;
+}
+
+/** Nur normale, öffentliche https-Adressen erlauben */
+export function calUrl(raw: string): string | null {
+  let u: URL;
+  try { u = new URL(String(raw).trim().replace(/^webcals?:/i, "https:").replace(/^http:/i, "https:")); } catch (_) { return null; }
+  const h = u.hostname.toLowerCase();
+  if (u.protocol !== "https:" || (u.port && u.port !== "443") || u.username || u.password) return null;
+  if (!/\.[a-z]{2,}$/.test(h) || /(^|\.)(localhost|local|internal|home|lan|arpa)$/.test(h)) return null;
+  return u.href;
+}
+async function loadCal(raw: string): Promise<{ text?: string; error?: string }> {
+  let url = calUrl(raw);
+  const stop = AbortSignal.timeout(12000);
+  try {
+    for (let i = 0; i < 5 && url; i++) {
+      const r: Response = await fetch(url, { redirect: "manual", signal: stop, headers: { Accept: "text/calendar, */*" } });
+      if (r.status >= 300 && r.status < 400) {
+        await r.body?.cancel();
+        url = calUrl(new URL(r.headers.get("location") || "", url).href);
+        continue;
+      }
+      if (!r.ok) { await r.body?.cancel(); return { error: "Der Kalender antwortet nicht (" + r.status + "). Ist er noch freigegeben?" }; }
+      const rd = r.body!.getReader(), dec = new TextDecoder();
+      let text = "", n = 0;
+      while (true) {
+        const { done, value } = await rd.read();
+        if (done) break;
+        n += value.length;
+        if (n > 4e6) { await rd.cancel(); return { error: "Der Kalender ist zu gross." }; }
+        text += dec.decode(value, { stream: true });
+      }
+      return /^\s*\uFEFF?BEGIN:VCALENDAR/.test(text) ? { text } : { error: "Hinter diesem Link ist kein Kalender." };
+    }
+    return { error: "Dieser Link geht nicht." };
+  } catch (_) {
+    return { error: "Der Kalender ist gerade nicht erreichbar." };
+  }
+}
+async function calendars(db: any, uid: string, set: any) {
+  const k = "cal:" + uid, links = (await getKey(db, k)) || {};
+  if (set && typeof set === "object") {
+    for (const n of ["cal", "school"]) {
+      if (typeof set[n] !== "string") continue;
+      if (!set[n].trim()) delete links[n];
+      else {
+        const u = calUrl(set[n]);
+        if (!u) return { error: "Das ist kein gültiger Kalender-Link." };
+        links[n] = u;
+      }
+    }
+    await setKey(db, k, links);
+  }
+  const out: any = {};
+  await Promise.all(["cal", "school"].filter((n) => links[n]).map(async (n) => { out[n] = await loadCal(links[n]); }));
+  return out;
+}
+
+const POLAR = "https://www.polaraccesslink.com/v3";
+async function polar(db: any, uid: string, b: any) {
+  const k = "polar:" + uid;
+  let p = (await getKey(db, k)) || {};
+  if (b.off) { await delKey(db, k); return { state: "none" }; }
+  if (b.id && b.secret) {
+    p = { id: String(b.id).trim(), secret: String(b.secret).trim() };
+    await setKey(db, k, p);
+  }
+  if (!p.id) return { state: "none" };
+  if (b.login || !p.token) {
+    if (!b.login && !b.id) return { state: "login" };
+    const st = crypto.randomUUID() + crypto.randomUUID();
+    await setKey(db, "pst:" + st, { uid, at: Date.now() });
+    return { state: "login", url: `https://flow.polar.com/oauth2/authorization?response_type=code&scope=accesslink.read_all&client_id=${encodeURIComponent(p.id)}&redirect_uri=${encodeURIComponent(CALLBACK)}&state=${st}` };
+  }
+  const get = async (path: string) => {
+    const r = await fetch(POLAR + path, { headers: { Authorization: "Bearer " + p.token, Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
+    if (r.status === 200) return await r.json();
+    await r.body?.cancel();
+    if (r.status === 401) throw new Error("401");
+    return null; // 204 oder 404: keine Daten
+  };
+  try {
+    const [exercises, sleep, recharge] = await Promise.all([get("/exercises"), get("/users/sleep"), get("/users/nightly-recharge")]);
+    return { state: "ok", exercises, sleep, recharge };
+  } catch (e: any) {
+    if (e?.message === "401") { delete p.token; await setKey(db, k, p); return { state: "login" }; }
+    return { state: "ok", error: "Polar antwortet gerade nicht." };
+  }
+}
+/** Polar schickt nach der Anmeldung hierher zurück */
+async function polarBack(db: any, q: URLSearchParams) {
+  const to = (x: string) => new Response(null, { status: 302, headers: { Location: APP + "#polar=" + x } });
+  const st = q.get("state") || "", code = q.get("code");
+  const s = /^[0-9a-f-]{72}$/.test(st) ? await getKey(db, "pst:" + st) : null;
+  if (s) await delKey(db, "pst:" + st);
+  if (!s || !code || Date.now() - s.at > 15 * 6e4) return to("abgelaufen");
+  const k = "polar:" + s.uid, p = await getKey(db, k);
+  if (!p) return to("fehler");
+  const r = await fetch("https://polarremote.com/v2/oauth2/token", {
+    method: "POST",
+    headers: { Authorization: "Basic " + btoa(p.id + ":" + p.secret), "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+    body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: CALLBACK }),
+  });
+  const t = r.ok ? await r.json() : null;
+  if (!t?.access_token) { console.error("polar token", r.status); return to("fehler"); }
+  const u = await fetch(POLAR + "/users", { method: "POST", headers: { Authorization: "Bearer " + t.access_token, "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ "member-id": s.uid }) });
+  await u.body?.cancel();
+  if (!u.ok && u.status !== 409) return to(u.status === 403 ? "zustimmung" : "fehler");
+  p.token = t.access_token;
+  await setKey(db, k, p);
+  return to("ok");
+}
+
 async function handler(req: Request) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const db = createClient(URL_, adminKey(), { auth: { persistSession: false } });
+  if (req.method === "GET") return await polarBack(db, new URL(req.url).searchParams);
   const cfg = await config(db);
   let body: any = {};
   try { body = await req.json(); } catch (_) { /* leer */ }
@@ -471,6 +647,12 @@ async function handler(req: Request) {
   if (req.headers.get("x-cron")) {
     if (req.headers.get("x-cron") !== cfg.cron) return json({ error: "nein" }, 401);
     return json({ sent: await runCron(db) });
+  }
+
+  if (body.action === "cal" || body.action === "polar") {
+    const uid = await userId(db, req);
+    if (!uid) return json({ error: "Nicht angemeldet" }, 401);
+    return json(body.action === "cal" ? await calendars(db, uid, body.links) : await polar(db, uid, body));
   }
 
   // Test-Mitteilung für den angemeldeten Benutzer
@@ -483,7 +665,7 @@ async function handler(req: Request) {
     if (!subs?.length) return json({ error: "Kein Abo" }, 404);
     const { data: row } = await db.from("app_state").select("data").eq("user_id", uid).maybeSingle();
     const { list } = messagesFor(row?.data || {}, uid, new Date());
-    const kind = body.kind === "check" ? "check" : "fix";
+    const kind = body.kind === "check" ? "check" : body.kind === "day" ? "day" : "fix";
     const e = list.find((x) => x.kind === kind && x.msg) || list.find((x) => x.msg);
     const msg = e?.msg || { title: "Test", body: `${S}, dass meine Mitteilungen funktionieren.` };
     return json({ sent: await send(db, subs, { ...msg, tag: "test" }) });
