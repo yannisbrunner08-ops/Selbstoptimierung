@@ -105,7 +105,7 @@ function serverSnapshot(){
   if(!l.length&&!DB.days[k]&&!eventsOn(k).length)continue;
   const r=day(k);r.list=l.map(x=>({id:x.id,t:x.t,p:x.flag?3:x.k==='plan'?2:1,m:x.min||undefined,g:x.flag||x.k==='plan'?'Ziele':AREAS[x.area]?AREAS[x.area].n:''}));
   if(i===0){const s=stat(k);r.g=s.d;r.m=s.n;r.n=s.d}
-    r.tl=coach.brief(k);r.free=!coach.slots(k);
+    r.tl=coach.brief(k);r.free=!coach.slots(k);const nt=coach.night(k);r.wk=nt.wake;r.bt=nt.out?0:nt.end;
   const top=l.find(x=>x.flag&&!isDone(x,k));r.one=top?top.id:null;
   l.forEach(x=>{if(x.time)L.plans[x.id]='es '+x.time+' ist';else delete L.plans[x.id]})}
  for(const m of [MON,add(MON,7)]){const w=L.wp[m]=L.wp[m]||{},ter={};
@@ -201,7 +201,7 @@ function vMehr(){
  const aff='<section class="card affirm"><button data-act="nextS" aria-label="Nächster Satz">'+esc(q).replace('froh und dankbar','<em>froh und dankbar</em>')+'</button><button class="x" data-act="noS" data-s="'+esc(q)+'" aria-label="Passt nicht, nicht mehr zeigen">'+ic('x')+'</button></section>';
  const en=energy(TODAY),enc=card('Energie','<b class="num" style="font-size:26px" id="enN">'+(en==null?'–':en+'%')+'</b>','<p class="mute" id="enT">'+(r.enp?'Von Polar: ':'')+(en==null?'Wie viel steckt heute in dir?':enText(en))+'</p><input type="range" id="en" min="0" max="100" step="5" value="'+(en==null?50:en)+'" aria-label="Energie heute">');
  const ks=last7(),sl=ks.map(k=>rec(k).sl||null),wat=H.find(x=>/wasser|trink/i.test(x.t)&&x.target);
- const sleep=card('Schlaf',r.slp?'von Polar':'','<div class="row" style="flex-wrap:nowrap;margin-bottom:12px"><span class="num big sp">'+(r.sl!=null?String(r.sl).replace('.',','):'–')+'<small> Std.</small></span><span class="step"><button data-act="sleep" data-d="-0.5" aria-label="Weniger Schlaf">'+ic('minus')+'</button><button class="p" data-act="sleep" data-d="0.5" aria-label="Mehr Schlaf">'+ic('plus')+'</button></span></div>'+sbar(sl,10,ks,' Std.'));
+ const sleep=card('Schlaf',r.slp?'von Polar':'','<div class="row" style="flex-wrap:nowrap;margin-bottom:12px"><span class="num big sp">'+(r.sl!=null?String(r.sl).replace('.',','):'–')+'<small> Std.</small></span><span class="step"><button data-act="sleep" data-d="-0.5" aria-label="Weniger Schlaf">'+ic('minus')+'</button><button class="p" data-act="sleep" data-d="0.5" aria-label="Mehr Schlaf">'+ic('plus')+'</button></span></div>'+sbar(sl,10,ks,' Std.')+'<button class="btn wide" style="margin-top:12px" data-act="slpSheet">Bettzeit, Aufstehen und Schulweg</button>');
  const w=wat?card('Wasser','','<div class="row" style="flex-wrap:nowrap;gap:14px"><div class="glass"><i style="height:'+clamp((r.cnt&&r.cnt[wat.id]||0)/wat.target*100,0,100)+'%"></i></div><div class="sp"><div class="num big">'+(r.cnt&&r.cnt[wat.id]||0)+'<small> / '+wat.target+'</small></div></div>'+stepper(wat)+'</div>'):'';
  const dump=card('Kopf leeren','ein Gedanke pro Zeile','<textarea id="dump" rows="3" aria-label="Kopf leeren" placeholder="Mathe lernen morgen 16 Uhr&#10;Zahnarzt Dienstag 14:30"></textarea><button class="btn pri wide" style="margin-top:10px" data-act="sort">Sortieren '+ic('arrow')+'</button>');
  const ln=(v,i,t,s,a)=>'<div class="it"><span class="ico">'+ic(i)+'</span><button class="tx" data-act="'+(a||'go')+'"'+(v?' data-v="'+v+'"':'')+'>'+t+'<small>'+s+'</small></button>'+ic('right')+'</div>';
@@ -457,9 +457,10 @@ themeCol();migrate();serverSnapshot();store.set('selbst-data',DB);
 if(/^#plan=/.test(location.hash)){if(coach.load(location.hash))setTimeout(()=>toast('Dein Plan ist übernommen.'),400);history.replaceState(null,'',location.pathname)}
 if(/^#polar=/.test(location.hash)){const h=location.hash.slice(7);history.replaceState(null,'',location.pathname);setTimeout(()=>connect.back(h),400)}
 /* Verpasstes rückt nach, auch wenn die App offen bleibt */
-setInterval(()=>{if(document.visibilityState==='visible'&&$('sheet').hidden&&!coach.open())render(true)},3e5);
+setInterval(()=>{if(document.visibilityState==='visible'&&$('sheet').hidden&&!coach.open()){coach.awake();connect.refresh();render(true)}},3e5);
+coach.awake();coach.tune();
 /* Neuer Tag, während die App offen war: neu laden */
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushText();else if(key(new Date())!==TODAY)location.reload()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushText();else if(key(new Date())!==TODAY)location.reload();else{coach.awake();connect.refresh()}});
 if(fxS()&&fxS().start)setTimeout(fxTick,0);
 
 /* ---------- Konto und Sync mit Supabase ---------- */

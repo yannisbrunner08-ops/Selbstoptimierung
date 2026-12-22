@@ -137,7 +137,7 @@ export function context(data: any, date: string) {
   return { A, goals, sent, fav, week, grat, list, done, off: !!today?.off, name: trim(A.name),
     chief: chief && chief.title ? chief : null, price: trim(ch?.price), jar, plans, minis, missed,
     mode: String(wp.mode || ""), busy: Array.isArray(wp.busy) && wp.busy.includes(wdx), terms,
-    one: String(today?.one || ""), wdx };
+    one: String(today?.one || ""), wdx, bt: today?.bt };
 }
 type Ctx = ReturnType<typeof context>;
 
@@ -328,7 +328,7 @@ export function termMsg(c: Ctx, i: number): Msg | null {
 export function dayMsg(data: any, date: string): Msg | null {
   const d = data?.days?.[date], tl: string[] = Array.isArray(d?.tl) ? d.tl : [];
   if (!tl.length || d.off) return null;
-  return { title: `Dein Tag steht: ${tl.length} ${tl.length === 1 ? "Sache" : "Sachen"}`, body: tl.slice(0, 7).join("\n") + (tl.length > 7 ? `\nund ${tl.length - 7} mehr` : ""), tag: "day" };
+  return { title: `Dein Tag steht: ${tl.length} ${tl.length === 1 ? "Sache" : "Sachen"}`, body: tl.slice(0, 12).join("\n") + (tl.length > 12 ? `\nund ${tl.length - 12} mehr` : ""), tag: "day" };
 }
 /** Sonntag um 17 Uhr: kurz fragen, was die neue Woche Festes bringt. Entfällt, wenn sie schon steht */
 export function weekMsg(data: any, date: string): Msg | null {
@@ -337,6 +337,8 @@ export function weekMsg(data: any, date: string): Msg | null {
   return { title: "Nächste Woche in 2 Minuten", body: "Match, Prüfung oder Termin? Sag es kurz der App, den Rest plant sie.", tag: "week" };
 }
 function wakeTime(data: any, date: string, wd: number, cfg: typeof DEF) {
+  const own = data?.days?.[date]?.wk; // von der App berechnet, auch nach dem Ausgang
+  if (typeof own === "number") return own;
   const w = data?.profile?.a?.wake || {}, free = data?.days?.[date]?.free ?? wd >= 5;
   const t = free ? w.we : w.school, m = t ? toMin(t) : NaN;
   return isNaN(m) ? Math.max(toMin((cfg.times || DEF.times)[0] || "07:30"), wd >= 5 ? toMin(cfg.weStart || DEF.weStart) : 0) : m;
@@ -344,6 +346,7 @@ function wakeTime(data: any, date: string, wd: number, cfg: typeof DEF) {
 
 /** Bettzeit aus dem Interview: Vor einem Schultag die Schul-Bettzeit, sonst die vom Wochenende */
 export function bedTime(c: Ctx): number | null {
+  if (typeof c.bt === "number") return c.bt || null; // 0 heisst Ausgang: keine Erinnerung
   const b = c.A.bed || {};
   const school = c.wdx <= 3 || c.wdx === 6; // So bis Do: morgen ist Schule
   const t = school && !/ferien/i.test(c.mode) ? b.school : (b.we || b.school);

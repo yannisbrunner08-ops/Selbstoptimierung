@@ -46,7 +46,10 @@ function takePolar(d){
   const hit=o&&l.find(p=>p.min>=15&&!/Fussball|Gehen/.test(p.t));if(hit){hit.id=o.id;if(!r.done[o.id]){r.done[o.id]=Date.now();dirty.add(k)}}
   if(JSON.stringify(r.pol||[])!==JSON.stringify(l)){r.pol=l;dirty.add(k)}}
  list(d.sleep,'nights').forEach(n=>{const k=n.date,s=['light_sleep','deep_sleep','rem_sleep'].reduce((a,f)=>a+(+n[f]||0),0)||(Date.parse(n.sleep_end_time)-Date.parse(n.sleep_start_time))/1000;if(!near(k)||!(s>3600))return;
-  const h=Math.round(s/360)/10,r=C.day(k);if(r.sl!==h&&(r.sl==null||r.slp)){r.sl=h;r.slp=1;dirty.add(k)}});
+  const h=Math.round(s/360)/10,r=C.day(k);if(r.sl!==h&&(r.sl==null||r.slp)){r.sl=h;r.slp=1;dirty.add(k)}
+  /* Einschlafen (sb, nach Mitternacht über 1440) und Aufwachen (se): Danach richtet sich der Tag, siehe night() in coach.js */
+  const at=x=>{const m=String(x||'').match(/^(\d{4}-\d\d-\d\d)T(\d\d):(\d\d)/);return m&&[m[1],+m[2]*60+ +m[3]]},b=at(n.sleep_start_time),e=at(n.sleep_end_time);
+  if(b&&e&&e[0]===k){const sb=b[1]+(b[0]===k?1440:0);if(b[0]>=add(k,-1)&&(r.sb!==sb||r.se!==e[1])){r.sb=sb;r.se=e[1];dirty.add(k)}}});
  list(d.recharge,'recharges').forEach(n=>{const k=n.date,v=+n.nightly_recharge_status;if(!near(k)||!(v>=1&&v<=6))return;const r=C.day(k),e=[15,30,50,65,80,95][v-1];if(r.en==null||r.enp&&r.en!==e){r.en=e;r.enp=1;dirty.add(k)}});
  dirty.forEach(k=>C.saveDay(k));return dirty.size}
 async function getPolar(b){
@@ -54,10 +57,10 @@ async function getPolar(b){
  const s=d.state==='none'?undefined:d.state;if(con().polar!==s){con().polar=s;C.saveL()}
  if(d.state==='ok')d.new=takePolar(d);return d}
 
-/* Im Hintergrund auffrischen, höchstens alle 30 Minuten */
+/* Im Hintergrund auffrischen, höchstens alle 30 Minuten. Fehlt am Morgen noch der Schlaf von Polar, alle 5 Minuten. */
 let last=0;
 async function refresh(force){
- const c=con(),url=v=>v===1;if(!C.online()||!force&&Date.now()-last<18e5)return;if(!url(c.cal)&&!url(c.school)&&!c.polar)return;last=Date.now();
+ const c=con(),url=v=>v===1;if(!C.online()||!force&&Date.now()-last<(c.polar&&C.rec(TODAY).se==null&&new Date().getHours()<14?3e5:18e5))return;if(!url(c.cal)&&!url(c.school)&&!c.polar)return;last=Date.now();
  try{await Promise.all([url(c.cal)||url(c.school)?getCal():0,c.polar?getPolar():0]);C.soft()}catch(e){}}
 
 /* ---------- Karte unter «Mehr» ---------- */
