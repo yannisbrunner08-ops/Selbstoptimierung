@@ -29,7 +29,7 @@ function ext(k){
  return out}
 const findExt=id=>ext(id.split(':')[2]).find(x=>x.id===id);
 const holiday=k=>(X().hol||[]).concat(sch().hol||[]).some(h=>k>=h[0]&&k<=h[1])||/ferien/i.test((C.L().wp[monday(k)]||{}).mode||'');
-const festive=k=>['12-24','12-25','12-26','12-31','01-01'].includes(k.slice(5));
+const festive=k=>['12-24','12-25','12-31','01-01'].includes(k.slice(5));
 /* Besetzte Zeit an diesem Tag: Liste von [von, bis] in Minuten. Dazwischen liegen Zwischenstunden. */
 function slots(k){
  if(holiday(k)||festive(k)||C.rec(k).off)return null;
@@ -44,7 +44,7 @@ function usual(w){ /* normale Woche: zuerst dein Eintrag, dann das Interview, so
  if(on.length)return on.includes(w)?[[480,1020]]:null;
  return w<5?[[480,1020]]:null}
 const way=()=>clamp(X().way||A().commute||30,5,120);
-const done7=()=>{let n=0,d=0;for(let i=1;i<=7;i++){const k=add(TODAY,-i),r=C.rec(k);if(r.off)continue;(r.plan||[]).forEach(p=>{n++;if(r.done[p.id])d++})}return {n,d}};
+const done7=()=>{let n=0,d=0;for(let i=1;i<=7;i++){const k=add(TODAY,-i),r=C.rec(k);if(r.off)continue;(r.plan||[]).filter(p=>!p.mini).forEach(p=>{n++;if(r.done[p.id])d++})}return {n,d}};
 const form=()=>{const x=done7();return x.n<6?0:x.d/x.n<.5?-1:x.d/x.n>=.9?1:0};
 const low=k=>k===TODAY&&C.energy(k)!=null&&C.energy(k)<35;
 
@@ -71,7 +71,11 @@ const uid=(w,k)=>{const [t,r]=w.split(':');return 'p:'+t+':'+k+(r?':'+r:'')};
 /* Wie viele Lernblöcke trägt der Tag? Freie Tage viele, lange Schultage wenige. Nach schwachen Wochen automatisch weniger. */
 function room(k){
  const b=block(k),late=C.eventsOn(k).some(x=>x.time&&mins(x.time)>=1020);
- return festive(k)?2:clamp((!b?7:b[1]<=840?5:3+(slots(k).some((s,i,l)=>i&&s[0]-l[i-1][1]>=90)?1:0))-(late?1:0)-(outOn(add(k,-1))?2:0)-(k===TODAY&&tired()?1:0)+form(),2,8)}
+ return festive(k)?2:clamp((!b?7:b[1]<=840?5:3+(slots(k).some((s,i,l)=>i&&s[0]-l[i-1][1]>=90)?1:0))-(late?1:0)-(outOn(add(k,-1))?2:0)-(k===TODAY&&tired()?1:0)+(b?form():ramp()),2,8)}
+/* Am Anfang bewusst etwas weniger, damit der Plan zu schaffen ist. Klappt es, kommt von selbst mehr dazu. */
+const ramp=()=>done7().n<12?-1:form();
+/* Einkommen und Fahrprüfung: einmal am Tag reicht, ausser es eilt oder läuft sehr gut */
+const cap=(t,d)=>festive(d)?1:t==='geld'?(room(d)>6?2:1):t==='auto'?(room(d)>6||driveTest(d)&&diff(d,driveTest(d))<=21?2:1):2;
 /* Alle Ziele kommen jede Woche dran. Was den nächsten Termin hat, bekommt mehr Blöcke: von Montag an der Reihe nach verteilt. */
 function want(k){
  if(C.rec(k).off)return [];
@@ -82,14 +86,20 @@ function want(k){
   const W={eng:near(eE,4,3,1.5),bm:ex?4:near(eB,4,2.5,1.5),auto:near(eA,3,2,1),geld:1};
   LT.forEach(t=>{if(paused(t))W[t]=0});
   const tot=LT.reduce((a,t)=>a+W[t],0);out=[];if(!tot)continue;
-  const has=t=>out.filter(x=>x.split(':')[0]===t).length,put=t=>{const n=has(t);if(!W[t]||n>(festive(d)?0:1))return false;out.push(n?t+':2':t);got[t]++;sum++;return true};
+  const has=t=>out.filter(x=>x.split(':')[0]===t).length,put=t=>{const n=has(t);if(!W[t]||n>=cap(t,d))return false;out.push(n?t+':2':t);got[t]++;sum++;return true};
   if(ex)put('bm');if(C.eventsOn(d).some(x=>LESSON.test(x.t)))put('auto');
-  for(let n=room(d);out.length<n;){const t=LT.filter(x=>W[x]&&has(x)<(festive(d)?1:2)).sort((x,y)=>(got[x]+1)/W[x]-(got[y]+1)/W[y]||has(x)-has(y))[0];if(!t||!put(t))break}}
+  for(let n=room(d);out.length<n;){const t=LT.filter(x=>W[x]&&has(x)<cap(x,d)).sort((x,y)=>(got[x]+1)/W[x]-(got[y]+1)/W[y]||has(x)-has(y))[0];if(!t||!put(t))break}}
  if(!paused('fit')&&fitDays(mo).includes(wdOf(k)))out.splice(1,0,'fit');
  const sk=X().sk||{};out=out.filter(w=>!sk[uid(w,k)]);
  if(low(k))return out.slice(0,2);
  /* Alltag: füllt die Lücken mit dem, was sowieso guttut */
- return out.concat(daily(k)).filter(w=>!sk[uid(w,k)])}
+ return out.concat(daily(k),minis(k)).filter(w=>!sk[uid(w,k)])}
+/* Kleine Dinge über den Tag verteilt, jeden Tag andere. An Schultagen drei, sonst fünf. */
+function minis(k){
+ if(paused('all'))return [];
+ const n=diff('2026-01-01',k),b=block(k),M=PL.MINI,of=w=>Object.keys(M).filter(i=>M[i].w===w),p=(w,s)=>{const l=of(w);return l[(n+(s||0))%l.length]};
+ return (b?[n%2?p('m'):p('f'),p('a'),p('e')]:[p('m'),p('f'),p('d'),p('a'),p('e')]).map(i=>'all:'+i)}
+const cold=()=>Math.min(90,15+5*Object.values(C.DB().days).reduce((s,r)=>s+Object.keys(r.done||{}).filter(i=>/^p:all:.*:kalt$/.test(i)).length,0));
 const daily=k=>{const w=wdOf(k),b=block(k),o=[];if(paused('all'))return o;if(!b&&!festive(k))o.push('all:raus');if(!b&&[2,5].includes(w))o.push('all:ordnung');if(w===6)o.push('all:woche');if(!fitDays(monday(k)).includes(w)&&!sporty(k))o.push('all:dehnen');o.push('all:lesen');if(!festive(k))o.push('all:serie');return o};
 
 /* Welche Einheit kommt als Nächstes? n zählt, wie oft du den Bereich schon gemacht hast. */
@@ -97,7 +107,9 @@ const count=t=>Object.values(C.DB().days).reduce((s,r)=>s+Object.keys(r.done||{}
 const lv=t=>(X().lv||{})[t]||0;
 function make(w,k,n,short){
  const t=w.split(':')[0],r2=w.split(':')[1],o={id:uid(w,k),k:'plan',tr:t,area:TR[t].a,n},s=short||low(k)||festive(k)?1:0;if(s)o.short=1;
- if(t==='all'){const a=PL.DO[r2]||PL.DO.lesen;o.ty=r2 in PL.DO?r2:'lesen';o.t=a.t;o.min=o.short||block(k)?a.s0||a.min:a.min;o.at=o.ty==='lesen'?Math.floor((night(k).end-30-o.min)/15)*15:block(k)&&o.ty!=='serie'?0:a.at||0;return o}
+ if(t==='all'&&PL.MINI[r2]){const a=PL.MINI[r2],N=night(k),b=block(k);o.ty=r2;o.mini=1;o.t=a.t;o.min=a.min;o.sub=a.z;if(r2==='kalt')o.sub=cold()+' Sekunden, '+a.z;
+  o.at=a.w==='m'?N.wake+20:a.w==='f'?N.wake+35:a.w==='d'?775:a.w==='a'?(b?b[1]+way():945):N.end-75;return o}
+ if(t==='all'){const a=PL.DO[r2]||PL.DO.lesen;o.ty=r2 in PL.DO?r2:'lesen';o.t=a.t;o.min=o.short||block(k)?a.s0||a.min:a.min;o.at=o.ty==='lesen'?Math.floor((night(k).end-30-o.min)/15)*15:block(k)&&o.ty!=='serie'?0:(!block(k)&&a.free)||a.at||0;return o}
  if(r2&&!block(k))o.at=t==='eng'?810:t==='bm'?840:930; /* zweiter Block am Nachmittag: mit Abstand bleibt mehr hängen */
  if(t==='fit'){const w=PL.FITSEQ[n%4],easy=Math.floor(n/4)%6===5;o.ty=w;o.min=s?25:60;
   const C2=Math.floor(n/4),fb=[0,1,2,3,4,5,6].filter(i=>sporty(add(monday(k),i))).length;if(w==='C')o.ty=fb>1?'D':C2%2?'E':'C'; /* mit Fussball in der Woche reicht das Laufen dort */
@@ -108,10 +120,10 @@ function make(w,k,n,short){
   o.t={q:'Englisch: Grammatik',dict:'Englisch: Hören und schreiben',write:'Englisch: '+PL.WRITE[Math.floor(n/seq.length)%PL.WRITE.length][0]+' schreiben',speak:'Englisch: Sprechen üben',mock:'Englisch: Probeprüfung, ein Teil'}[o.ty]}
  if(t==='auto'){const les=C.eventsOn(k).some(x=>LESSON.test(x.t));o.ty=les?'log':s?'cmd':['cmd','q','cmd'][n%3];o.min=les?5:15;o.t={log:'Fahrstunde auswerten',cmd:'Fahrprüfung im Kopf durchfahren',q:'Fahrprüfung: schwierige Situationen'}[o.ty]}
  if(t==='bm'){const e=examFor(k);if(e&&!(r2&&diff(k,e.date)===1)){const d=diff(k,e.date);o.ty=r2?'abruf':d===1?'letzt':d===2?'probe':d>=5?'neu':'abruf';o.ex=e.t.slice(0,60);o.min=s?20:d===2?45:35;o.t=o.ex+': '+PL.LEARN[o.ty].t;o.sub=d===1?'morgen ist es so weit':'in '+pl(d,'Tag','Tagen')}
-  else{o.ty=s?'q':['q','frei','q','probe'][n%4];o.min=s?10:{q:15,frei:30,probe:45}[o.ty];o.t={q:'Matura-Karten: WR, Geschichte, Deutsch',frei:'Matura: '+PL.LEARN.frei.t,probe:'Matura: alte Prüfung lösen'}[o.ty]}}
- if(t==='geld'){const l=cfg('geld').way==='job'?PL.JOB:PL.BIZ,i=bizAt(n);o.ty='biz';o.i=i;o.min=s?15:30;o.t='Einkommen: '+l[i][0]}
+  else{const sq=slots(k)||!holiday(k)?['q','fall','frei']:['q','fall'];o.ty=s?'q':sq[n%sq.length];o.min=s?10:{q:15,frei:30,fall:25}[o.ty];o.i=Math.floor(n/2)%PL.FALL.length;const f=PL.FALL[o.i];o.t={q:'Matura-Karten: '+['Wirtschaft und Recht','Geschichte','Deutsch'][Math.floor(n/2)%3]+' zuerst',frei:'Matura: '+PL.LEARN.frei.t,fall:'Matura, '+f[0]+': '+f[1]}[o.ty]}}
+ if(t==='geld'){const l=cfg('geld').way==='job'?PL.JOB:PL.BIZ,i=bizAt(n);o.ty='biz';o.i=i;o.min=s?15:((cfg('geld').way==='job'?PL.JOBM:PL.BIZM)[i]||30);o.t='Einkommen: '+l[i][0]}
  /* Viel freie Zeit: Einheiten dürfen länger sein */
- const bl=block(k);if(!s&&(!bl||bl[1]<=840)){const m={'eng.q':[30,20],'bm.q':[25,16],'auto.q':[25,16],'auto.cmd':[20,9],'geld.biz':[60]}[t+'.'+o.ty];if(m){o.min=m[0];if(m[1])o.cards=m[1]}}
+ const bl=block(k);if(!s&&(!bl||bl[1]<=840)){const m={'eng.q':[25,17],'bm.q':[20,14],'auto.q':[20,14],'auto.cmd':[20,9]}[t+'.'+o.ty];if(m){o.min=m[0];if(m[1])o.cards=m[1]}}
  return o}
 const bizAt=n=>{const l=cfg('geld').way==='job'?PL.JOB:PL.BIZ,m=n+(cfg('geld').st||0);return m<l.length?m:l.length-3+(m-l.length)%3};
 
@@ -121,10 +133,14 @@ const evs=k=>C.eventsOn(k).filter(x=>x.time).map(x=>{const a=mins(x.time);return
 const hits=(l,a,b)=>l.some(z=>a<z[1]&&b>z[0]);
 /* Schlaf: jeden Tag fast gleich, auch frei. Das ist erholsamer als ausschlafen, und 8 Stunden bleiben immer.
    Eigene Zeiten stehen in learn.x.sleep, sonst gilt für Schultage das Interview. */
-const plan8=()=>{const a=A(),s=X().sleep||{},sw=(s.school||[])[1]||(a.wake||{}).school||'06:30';return {school:[(s.school||[])[0]||(a.bed||{}).school||hm((mins(sw)+960)%1440),sw],free:s.free||['22:00','06:00']}};
+const plan8=()=>{const a=A(),s=X().sleep||{},sw=(s.school||[])[1]||(a.wake||{}).school||'06:30';return {school:[(s.school||[])[0]||(a.bed||{}).school||hm((mins(sw)+960)%1440),sw],free:s.free&&s.free.join()!=='22:00,06:00'?s.free:['23:30','08:00']}} /* 22 bis 6 Uhr war nur ein Vorschlag, er steht noch in alten Daten */;
 const late12=m=>m<720?m+1440:m;
 const early=()=>(X().sla||{}).m||0; /* so viele Minuten früher ins Bett, wenn Polar zu wenig Schlaf zeigt */
-const usualBed=k=>{const p=plan8();return Math.min(late12(mins((block(add(k,1))?p.school:p.free)[0]))-early(),1439)};
+/* Freier Tag: normale Zeit, ausser ein früher Termin verlangt es (75 Minuten für bereit machen und Weg) */
+const first=k=>Math.min(9999,...C.eventsOn(k).filter(x=>x.time).map(x=>mins(x.time)-(near0(x)?45:75)));
+const near0=x=>/online|zoom|teams|telefon|videocall|zu hause/i.test(x.t); /* dafür musst du nirgends hin */
+const freeWake=k=>clamp(Math.min(mins(plan8().free[1]),first(k)),240,720);
+const usualBed=k=>{const p=plan8(),n=add(k,1),b=block(n);return Math.min(late12(mins((b?p.school:p.free)[0])),b?9999:freeWake(n)+1440-480,1439)-early()};
 /* War oder wird es an diesem Abend später? Die App merkt das selbst, gefragt wird nie. Ergebnis: Bettzeit in Minuten, nach Mitternacht über 1440.
    1. Polar kennt die echte Einschlafzeit (days[..].sb am Morgen danach).  2. Die App war nachts offen (days[..].aw).  3. Ein später Termin im Kalender. */
 function outOn(k){
@@ -133,11 +149,11 @@ function outOn(k){
  const cal=C.eventsOn(k).filter(x=>x.time&&mins(x.time)>=1020).map(x=>{const a=mins(x.time),t=x.over?Math.min(x.over,a+600):x.to?mins(x.to):a+(a>=1200?180:DUR(x));return (t<=a?t+1440:t)+way()+15});
  return far(Math.max(0,C.rec(k).aw||0,...cal))}
 function night(k){
- const p=plan8(),b=block(k),o=outOn(add(k,-1)),r=C.rec(k),bed=usualBed(k),out=outOn(k);let wake=mins((b?p.school:p.free)[1]),real=0;
- if(o&&!b)wake=clamp(Math.ceil((o+480-1440)/5)*5,wake,660); /* genau 8 Stunden dazu, aber nie später als 11 Uhr */
- if(!b&&r.pb!=null)wake=clamp(r.pb+495-1440,240,660); /* dann klingelt auch der Wecker */
+ const p=plan8(),b=block(k),o=outOn(add(k,-1)),r=C.rec(k),bed=usualBed(k),out=outOn(k);let wake=b?mins(p.school[1]):freeWake(k),real=0;const top=Math.max(wake,Math.min(660,first(k)));
+ if(o&&!b)wake=clamp(Math.ceil((o+480-1440)/5)*5,wake,top); /* genau 8 Stunden dazu, aber nie später als 11 Uhr */
+ if(!b&&r.pb!=null)wake=clamp(r.pb+495-1440,wake,top); /* dann klingelt auch der Wecker */
  const up=r.se!=null?r.se:r.pw;if(up!=null&&!b){real=r.se!=null?1:2;wake=clamp(Math.ceil(up/5)*5,240,840)} /* wirklich aufgewacht. An Schultagen gilt immer die feste Zeit */
- return {wake,real,bed:out||bed,end:bed,out,nap:!b&&(r.slp&&r.sl!=null?r.sl<6.5:o?o+450-1440>wake:false),coffee:bed-540}}
+ return {wake,real,bed:out||bed,end:bed,out,nap:!b&&(r.slp&&r.sl!=null?r.sl<6.5:o?o+450-1440>wake:false),coffee:bed-540,first:first(k),min:freeWake(k)}}
 const tired=()=>{const r=C.rec(TODAY);return !!r.slp&&r.sl!=null&&r.sl<6.5};
 /* Alle zwei Wochen: Schläfst du laut Polar im Schnitt zu wenig, rückt die Bettzeit 15 Minuten nach vorn. Nie weniger als 8 Stunden im Bett. */
 function tune(){
@@ -149,27 +165,31 @@ function meals(k){
  const S=slots(k)||[],E=evs(k).map(e=>[e[0]-15,e[1]+15]),all=S.concat(E),out=[];
  const lunch=S.length?S.slice(1).map((s,i)=>[S[i][1],s[0]]).filter(g=>g[1]>690&&g[0]<810).map(g=>g[0]>=680?g[0]:Math.max(g[0],Math.min(705,g[1]-40))).concat(S[S.length-1][1]<=840?[S[S.length-1][1]+way()]:[]):[750,780,720,810];
  const l=lunch.find(m=>!hits(all,m,m+40));if(l!=null)out.push([l,l+40,'Mittagessen']);
- const b=block(k),d=(b&&b[1]>=960?[clamp(b[1]+way()+90,1080,1170)]:[]).concat([1110,1080,1065,1140,1170,1230,1260]).find(m=>!hits(all,m,m+45));if(d!=null)out.push([d,d+45,'Abendessen']);
+ const b=block(k),d=(b&&b[1]>=960?[clamp(b[1]+way()+105,1080,1170)]:[]).concat([1110,1080,1065,1140,1170,1230,1260]).find(m=>!hits(all,m,m+45));if(d!=null)out.push([d,d+45,'Abendessen']);
  if(night(k).nap){const n=[810,840,780,855].find(m=>!hits(all,m,m+20));if(n!=null)out.push([n,n+20,'Powernap, Wecker auf 20 Minuten'])}
  return out}
 /* trim: was neu geplant ist und nicht mehr passt, kommt gekürzt oder gar nicht */
-const QUIET=['q','biz','neu','abruf','probe','letzt','frei','write']; /* das geht auch in einer Zwischenstunde */
+const QUIET=['q','fall','biz','neu','abruf','probe','letzt','frei','write']; /* das geht auch in einer Zwischenstunde */
 const wOf=o=>{const p=o.id.split(':');return p[1]+(p[3]?':'+p[3]:'')};
 function layout(k,list,from,trim){
- const S=slots(k),b=block(k),N=night(k),end=Math.min(N.end-30,1320),eat=meals(k),busy=eat.map(m=>[m[0],m[1]]),lun=eat.find(m=>m[2]==='Mittagessen'),mv=X().mv||{};
+ const S=slots(k),b=block(k),N=night(k),end=Math.min(N.end-30,1380),eat=meals(k),busy=eat.map(m=>[m[0],m[1]]),lun=eat.find(m=>m[2]==='Mittagessen'),mv=X().mv||{};
  if(S){busy.push([S[0][0]-way()-15,S[0][0]]); /* vor der Schule ist Platz bis zum Schulweg */S.forEach((s,i)=>busy.push([s[0]-10,s[1]+(i===S.length-1?way():5)]))}
- evs(k).forEach(e=>busy.push([e[0]-30,e[1]+(LESSON.test(e[2].t)?15:30)]));
+ evs(k).forEach(e=>busy.push([e[0]-(near0(e[2])?5:30),e[1]+(LESSON.test(e[2].t)?15:near0(e[2])?5:30)]));
  C.todosOn(k).filter(x=>x.time&&!x.done).forEach(x=>{const m=mins(x.time);busy.push([m,m+45])});
  const start=Math.max(N.wake+(b?30:45),from||0),gap=15,ord=b?['fit','auto','eng','bm','geld']:['eng','fit','bm','auto','geld'],rank=o=>o.tr==='all'?9:mv[o.id]?-2:o.ex&&o.ty!=='neu'?-1:ord.indexOf(o.tr)+(/:2$/.test(o.id)?5:0);
- const taken=busy.slice(),les=evs(k).find(e=>LESSON.test(e[2].t));
- list.slice().sort((x,y)=>rank(x)-rank(y)).forEach(o=>{
-  const m0=mv[o.id]&&mins(mv[o.id]);if(m0!=null&&m0>=(from||0)){o.time=mv[o.id];taken.push([m0-gap,m0+o.min+gap]);return}
+ const taken=busy.slice(),hard=busy.slice(),les=evs(k).find(e=>LESSON.test(e[2].t));
+ const small=list.filter(o=>o.mini),big=list.filter(o=>!o.mini);
+ big.sort((x,y)=>rank(x)-rank(y)).forEach(o=>{
+  const m0=mv[o.id]&&mins(mv[o.id]);if(m0!=null&&m0>=(from||0)){o.time=mv[o.id];taken.push([m0-gap,m0+o.min+gap]);hard.push([m0,m0+o.min]);return}
   const after=o.ty==='log'&&les?les[1]+15:0,quiet=QUIET.includes(o.ty)&&o.min<=45;
-  let own=o.tr==='fit'&&(!b||b[1]<=840)&&lun?taken.concat([[lun[0]-20,lun[1]+75]]):taken;if(b&&!quiet)own=own.concat([[o.tr==='fit'?0:b[0]-way(),b[1]+way()]]);if(o.tr==='fit'&&!b&&outOn(add(k,-1)))own=own.concat([[0,780]]);
+  let own=o.tr==='fit'&&(!b||b[1]<=840)&&lun?taken.concat([[lun[0]-20,lun[1]+75]]):taken;if(b&&!quiet)own=own.concat([[o.tr==='fit'?0:b[0]-way(),b[1]+way()+15]]);if(o.tr==='fit'&&!b&&outOn(add(k,-1)))own=own.concat([[0,780]]);
   const slot=()=>{let m=Math.ceil(Math.max(start,after,o.at||0)/15)*15,g=0;while(g++<90){const c=own.find(z=>m<z[1]&&m+o.min>z[0]);if(!c)break;m=Math.ceil(c[1]/15)*15}return m};
   const last=o.tr==='fit'?Math.min(end,N.end-75):end; /* gut eine Stunde vor dem Schlafen kein Training mehr */
   let m=slot();if(m+o.min>last&&trim&&!o.short){Object.assign(o,make(wOf(o),k,o.n,1));m=slot()}
-  if(m+o.min<=last){o.time=hm(m);taken.push([m-gap,m+o.min+gap])}else delete o.time});
+  if(m+o.min<=last){o.time=hm(m);taken.push([m-gap,m+o.min+(o.tr==='fit'?30:gap)]);hard.push([m,m+o.min])}else delete o.time});
+ /* Kleine Dinge kommen in die Pausen dazwischen */
+ small.forEach(o=>{const m0=mv[o.id]&&mins(mv[o.id]);let m=m0!=null&&m0>=(from||0)?m0:Math.ceil(Math.max(o.at,from||0)/5)*5,g=0;if(m!==m0)while(g++<60){const c=hard.find(z=>m<z[1]&&m+o.min>z[0]);if(!c)break;m=Math.ceil(c[1]/5)*5}
+  if(m+o.min<=N.end-30&&(m===m0||m<o.at+(o.at===775?90:240))){o.time=hm(m);hard.push([m,m+o.min])}else delete o.time});
  return (trim?list.filter(o=>o.time):list).sort((x,y)=>(x.time||'99')<(y.time||'99')?-1:1)}
 
 /* ---------- Der ganze Tag als Ablauf ---------- */
@@ -180,7 +200,7 @@ function dayline(k){
  const wa=A().workDays||[],nm=wa.includes(wdOf(k))&&!(A().schoolDays||[]).includes(wdOf(k))?'Arbeit':'Schule';
  if(S.length)(gapUsed?S:[[S[0][0],S[S.length-1][1]]]).forEach(s=>put(s[0],s[1],'school',nm));
  meals(k).forEach(m=>put(m[0],m[1],'meal',m[2]));
- E.forEach(e=>put(e[0],e[1],'event',e[2].t,{x:e[2]}));
+ E.forEach((e,i)=>put(e[0],e[1],'event',e[2].t,{x:e[2],go:!near0(e[2])&&!E.some((f,j)=>j!==i&&f[1]<=e[0]&&e[0]-f[1]<45)?e[0]-30:null}));
  P.filter(p=>p.time).forEach(p=>put(mins(p.time),mins(p.time)+p.min,'plan',p.t,{x:p}));
  (r.pol||[]).filter(p=>!p.id).forEach(p=>put(mins(p.time),mins(p.time)+p.min,'polar',p.t,{x:p}));
  H.concat(T).filter(x=>x.time).forEach(x=>put(mins(x.time),mins(x.time)+(x.k==='todo'?45:5),'item',x.t,{x}));
@@ -190,23 +210,23 @@ function dayline(k){
   let m=Math.ceil(Math.max(from,x.per==='a'?1080:x.per==='n'?720:0)/15)*15,g=0;while(g++<60){const c=busy.find(z=>m<z[1]&&m+30>z[0]);if(!c)break;m=Math.ceil(c[1]/15)*15}
   if(m+30<=N.bed-15&&k>=TODAY){put(m,m+30,'item',x.t,{x});busy.push([m-5,m+35])}else loose.push(x)});
  L.sort((p,q)=>p.a-q.a||p.b-q.b);
- if(!L.length||N.wake<=L[0].a)L.unshift({a:N.wake,b:N.wake+30,y:'wake',t:'Aufstehen',s:(N.real===1?'Laut Polar. ':N.real?'Laut Ladekabel. ':outOn(add(k,-1))&&!block(k)?'Später, weil der Abend davor länger wird. ':'')+'Gleich Licht an oder kurz raus, Wasser trinken, essen.'});
+ if(!L.length||N.wake<=L[0].a)L.unshift({a:N.wake,b:N.wake+20,y:'wake',t:'Aufstehen',s:(N.real===1?'Laut Polar. ':N.real?'Laut Ladekabel. ':outOn(add(k,-1))&&!block(k)?'Später, weil der Abend davor länger wird. ':'')+'Gleich Licht an oder kurz raus, Wasser trinken, essen.'});
  const lu=L.find(l=>l.t==='Mittagessen');if(lu)lu.s=lu.a<=N.coffee-30?'Koffein nur bis '+hm(N.coffee)+' Uhr, sonst schläfst du schlechter.':'Ab jetzt kein Koffein mehr, sonst schläfst du schlechter.';
  if(N.bed<=1440&&!L.some(l=>l.b>N.bed-30))L.push({a:N.bed-30,b:N.bed,y:'calm',t:'Runterfahren',s:'Tasche und Kleider bereit, Handy weg, Licht runter.'});
  const out=[];let e=0;L.forEach(l=>{if(out.length&&l.a-e>=60)out.push({a:e,b:l.a,y:'free',t:span(l.a-e)+' frei'});out.push(l);e=Math.max(e,l.b)});
- if(N.bed-e>=60)out.push({a:e,b:N.bed,y:'free',t:span(N.bed-e)+' frei'});if(N.bed>=e)out.push({a:N.bed,b:Math.max(N.bed,1440),y:'bed',t:'Schlafen',s:'Aufstehen um '+hm(night(add(k,1)).wake)+' Uhr.'});
+ if(N.bed-e>=60&&e<N.end-60)out.push({a:e,b:N.bed,y:'free',t:span(N.bed-e)+' frei'});if(N.bed>=e)out.push({a:N.bed,b:Math.max(N.bed,1440),y:'bed',t:'Schlafen',s:'Aufstehen um '+hm(night(add(k,1)).wake)+' Uhr.'});
  return {L:out,day:C.eventsOn(k).filter(x=>!x.time),loose:loose.concat(H.filter(x=>!x.time)),wake:N.wake}}
 const ICO={calm:'moon',school:'brain',meal:'leaf',wake:'sun',bed:'moon',event:'clock',polar:'ok'};
 function lineHtml(k){
  const D=dayline(k),nw=k===TODAY?nowM():-1,cur=D.L.filter(l=>l.a<=nw&&nw<l.b&&l.y!=='free').pop();
  return (D.day.length?'<div class="chips dayc">'+D.day.map(x=>'<button data-act="edit" data-id="'+esc(x.id)+'">'+esc(x.t)+'</button>').join('')+'</div>':'')+'<ol class="dl">'+D.L.map(l=>{
   if(l.y==='free')return '<li class="free"><span></span><p>'+l.t+'</p></li>';
-  const x=l.x,ck=l.y==='plan'||l.y==='item',dn=ck&&C.isDone(x,k)||l.y==='polar',small=['wake','bed','meal','calm'].includes(l.y),sub=l.y==='plan'?x.min+' Min.'+(x.sub?', '+x.sub:''):l.y==='polar'?l.b-l.a+' Min.'+(x.hr?', Puls '+x.hr:'')+' (Polar)':small?l.s||'':'bis '+hm(l.b);
+  const x=l.x,ck=l.y==='plan'||l.y==='item',dn=ck&&C.isDone(x,k)||l.y==='polar',small=['wake','bed','meal','calm'].includes(l.y),sub=l.y==='plan'?x.min+' Min.'+(x.sub?', '+x.sub:''):l.y==='polar'?l.b-l.a+' Min.'+(x.hr?', Puls '+x.hr:'')+' (Polar)':small?l.s||'':'bis '+hm(l.b)+(l.go!=null?', los etwa um '+hm(l.go):'');
   const tap=l.y==='plan'?'plSheet':l.y==='event'||l.y==='item'?'edit':l.y==='school'?'sched':['wake','bed','calm'].includes(l.y)?'slpSheet':'';
-  return '<li class="'+(l.y==='calm'?'meal':l.y)+(dn?' done':'')+(l===cur?' cur':'')+(nw>=l.b&&!ck?' past':'')+'"><time>'+hm(l.a%1440)+'</time>'+(tap?'<button class="tx" data-act="'+tap+'" data-id="'+esc(x?x.id:'')+'">':'<div class="tx">')+'<b>'+esc(l.t)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+(tap?'</button>':'</div>')+(ck?C.chk(x,k):'<span class="ico">'+ic(ICO[l.y])+'</span>')+'</li>'}).join('')+'</ol>'
+  return '<li class="'+(l.y==='calm'?'meal':l.y)+(x&&x.mini?' mini':'')+(dn?' done':'')+(l===cur?' cur':'')+(nw>=l.b&&!ck?' past':'')+'"><time>'+hm(l.a%1440)+'</time>'+(tap?'<button class="tx" data-act="'+tap+'" data-id="'+esc(x?x.id:'')+'">':'<div class="tx">')+'<b>'+esc(l.t)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+(tap?'</button>':'</div>')+(ck?C.chk(x,k):'<span class="ico">'+ic(ICO[l.y])+'</span>')+'</li>'}).join('')+'</ol>'
   +(D.loose.length?'<div class="sec">Ohne feste Zeit</div>'+D.loose.map(x=>C.row(x,k)).join(''):'')}
 /* Kurzfassung für die Mitteilung am Morgen */
-const brief=k=>dayline(k).L.filter(l=>['school','event','plan','item'].includes(l.y)&&!(l.y==='item'&&l.x.k==='habit')).map(l=>hm(l.a)+' '+l.t);
+const brief=k=>dayline(k).L.filter(l=>['school','event','plan','item'].includes(l.y)&&!(l.x&&l.x.mini)&&!(l.y==='item'&&l.x.k==='habit')).map(l=>hm(l.a)+' '+l.t);
 const daySum=(k,fix)=>{const P=fix?[]:planOn(k),S=slots(k);return [S?'Schule '+hm(S[0][0])+' bis '+hm(S[S.length-1][1]):holiday(k)?'Ferien':'frei'].concat(C.eventsOn(k).concat(P.filter(p=>p.tr!=='all')).sort((a,b)=>(a.time||'')<(b.time||'')?-1:1).map(x=>(x.time?x.time+' ':'')+x.t))};
 
 /* Heute steht fest, Verpasstes rückt am selben Tag nach hinten. Alte Tage bleiben, wie sie waren: nichts stapelt sich. */
@@ -218,8 +238,9 @@ function today(){
   const keep=old.filter(o=>r.done[o.id]||o.xt),have=keep.map(o=>o.id),skip=r.skip||{},n={};
   const fresh=want(TODAY).filter(w=>!have.includes(uid(w,TODAY))&&!skip[uid(w,TODAY)]).map(w=>{const t=w.split(':')[0];n[t]=n[t]==null?count(t):n[t]+1;return make(w,TODAY,n[t])});
   r.plan=keep.concat(layout(TODAY,fresh,nowM()>night(TODAY).wake+75?nowM()+5:0,!old.length).filter(o=>o.time||old.some(x=>x.id===o.id)));r.psig=s} /* was neu dazukommt und heute nicht mehr passt, fällt weg */
- const open=r.plan.filter(o=>!r.done[o.id]);
- if(open.some(o=>o.time&&mins(o.time)+45<nowM())){const o=layout(TODAY,open,nowM()+5);r.plan=r.plan.filter(x=>r.done[x.id]).concat(o)}
+ const mi=o=>o.mini&&!r.done[o.id],open=r.plan.filter(o=>!r.done[o.id]&&!o.mini); /* Kleines rückt nicht nach, es kommt morgen wieder */
+ if(open.some(o=>o.time&&mins(o.time)+45<nowM())){const o=layout(TODAY,open,nowM()+5);r.plan=r.plan.filter(x=>r.done[x.id]||mi(x)).concat(o)}
+ r.plan.sort((x,y)=>(x.time||'99')<(y.time||'99')?-1:1);
  return r.plan}
 let cache={},ck='';
 function planOn(k){
@@ -231,7 +252,7 @@ function planOn(k){
  while(cache.to<k){const d=cache.to=add(cache.to,1);cache[d]=layout(d,want(d).map(w=>make(w,d,w[0]==='a'&&w.startsWith('all')?0:cache.n[w.split(':')[0]]++)),0,1)}
  return cache[k]||[]}
 const find=id=>{const p=String(id).split(':'),o=(C.rec(p[2]).plan||[]).find(x=>x.id===id)||(p[2]>TODAY?planOn(p[2]).find(x=>x.id===id):null);return o?Object.assign({k:'plan'},o):TR[p[1]]?{id,k:'plan',tr:p[1],t:TR[p[1]].n,area:TR[p[1]].a,min:20,ty:'q',n:0}:null};
-const next=()=>today().filter(o=>!C.rec(TODAY).done[o.id])[0];
+const next=()=>today().filter(o=>!C.rec(TODAY).done[o.id]&&!(o.mini&&(!o.time||mins(o.time)+45<nowM())))[0];
 
 /* ---------- Karten: was falsch war, kommt morgen wieder, was sitzt, nach 3, 7 und 21 Tagen ---------- */
 const DECK={eng:()=>Object.entries(PL.EN).flatMap(([k,t])=>t.q.map((q,i)=>({id:'e.'+k+'.'+i,q,g:k,n:t.n,r:t.r}))),auto:()=>PL.AUTO.q.map((q,i)=>({id:'a.'+i,q,g:'a',n:PL.AUTO.n,r:PL.AUTO.r})),bm:()=>Object.entries(PL.BM).flatMap(([k,t])=>t.q.map((q,i)=>({id:'b.'+k+'.'+i,q,g:k,n:t.n,r:t.r})))};
@@ -282,7 +303,8 @@ function start(id){
  else if(o.ty==='mock'){const p=[['Reading and Use of English','Mach zwei Teile daraus in 25 Minuten. Rate, wenn du etwas nicht weisst: Falsche Antworten geben keinen Abzug.'],['Listening','Mach zwei Teile. Hör jede Aufnahme zweimal, wie an der Prüfung.'],['Writing','Schreib einen der Texte in 40 Minuten mit 140 bis 190 Wörtern.']][Math.floor(o.n/5)%3];F.push({y:'step',t:'Offizielle Übungsprüfung: '+p[0],b:p[1],url:'https://www.cambridgeenglish.org/exams-and-tests/qualifications/first/preparation/',sec:p[0]==='Writing'?2400:1500},{y:'step',t:'Korrigieren',b:'Vergleich mit den Lösungen.',l:['Was war falsch, und welche Regel steckt dahinter?','War es Grammatik, Wortschatz oder Zeitdruck?','Schreib drei Sätze richtig auf.']})}
  else if(o.ty==='cmd'){const m=missTop(),n=o.short?3:o.cards||6,l=PL.CMD.map((c,i)=>({c,s:c[1].filter(x=>m.includes(x)).length*2+((i*5+count('auto')*6)%PL.CMD.length)/PL.CMD.length})).sort((a,b)=>b.s-a.s).slice(0,n);l.forEach(x=>F.push({y:'cmd',c:x.c}))}
  else if(o.ty==='log')F.push({y:'log'});
- else if(o.tr==='all'){const a=PL.DO[o.ty]||PL.DO.lesen;F.push({y:'step',t:a.t,b:a.b,l:a.l,sec:o.min*60})}
+ else if(o.tr==='all'){const a=PL.MINI[o.ty]||PL.DO[o.ty]||PL.DO.lesen,d=diff('2026-01-01',o.id.split(':')[2]),g=a.k==='GELD'?PL.GELD[Math.floor(d/2)%PL.GELD.length]:null;F.push({y:'step',t:g?g[0]:a.k==='REDE'?PL.REDE[d%PL.REDE.length]:a.t,b:g?g[1]+' '+a.b:a.b,l:a.l,url:a.url&&a.url[0],un:a.url&&a.url[1],rec:o.ty==='rede',sec:o.ty==='kalt'?cold():o.ty==='rede'?60:o.min*60})}
+ else if(o.ty==='fall'){[0].concat(o.min>=25?[1]:[]).forEach(j=>{const f=PL.FALL[(o.i+j*5)%PL.FALL.length];F.push({y:'step',t:f[1],b:f[2]+' Löse es zuerst selbst, auf Papier oder am PC.',sec:600},{y:'step',t:'Vergleichen: '+f[1],b:'Was hattest du, was hat gefehlt?',l:f[3]})})}
  else if(o.tr==='bm'){const L=PL.LEARN[o.ty]||PL.LEARN.frei,m=Math.round(o.min/L.s.length);L.s.forEach((x,i)=>F.push({y:'step',t:x,b:i?'':o.ex?'Thema: '+o.ex:'Nimm das Fach, in dem als Nächstes eine Prüfung kommt.',sec:m*60,opt:1}))}
  else{const l=(cfg('geld').way==='job'?PL.JOB:PL.BIZ)[o.i||0];l[1].forEach((x,i)=>F.push({y:'step',t:x,b:'',copy:cfg('geld').way!=='job'&&i===0&&PL.TEXTE[o.i]}))}
  S={o,F,i:0,at:Date.now(),ok:0,all:0};const b=box();b.hidden=false;document.body.style.overflow='hidden';
@@ -296,7 +318,7 @@ function draw(){
  if(f.y==='step'){
   shell('<h2 class="plh">'+esc(f.t)+'</h2>'+(f.b?'<p class="plb">'+esc(f.b)+'</p>':'')+(f.l?'<ol class="pll">'+f.l.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol>':'')
    +(f.copy?'<div class="note"><p>'+esc(f.copy)+'</p><button class="btn" data-act="plC">Text kopieren</button></div>':'')
-   +(f.url?'<a class="btn wide" target="_blank" rel="noopener" href="'+f.url+'">Übungsprüfung öffnen '+ic('arrow')+'</a>':'')
+   +(f.url?'<a class="btn wide" target="_blank" rel="noopener" href="'+f.url+'">'+(f.un||'Übungsprüfung öffnen')+' '+ic('arrow')+'</a>':'')
    +(f.sec?'<div class="num clock" id="plT">'+pace(f.sec)+'</div><button class="btn wide" data-act="plT">'+ic('play')+' Zeit starten</button>':'')
    +(f.rec&&window.MediaRecorder?'<button class="btn wide" data-act="plR" id="plRb" style="margin-top:8px">Mich aufnehmen</button><audio id="plA" controls hidden style="width:100%;margin-top:10px"></audio>':''),
    nxt(f.p?'Satz geschafft':S.i===S.F.length-1?'Fertig':'Weiter','plN'));return}
@@ -343,7 +365,7 @@ function why(){const k=TODAY,b=block(k),e=examFor(k),f=form(),x=[];
  if(low(k))return 'Wenig Energie: Ich habe heute alles gekürzt.';
  if(e)x.push('«'+e.t+'» ist in '+pl(diff(k,e.date),'Tag','Tagen')+', das geht vor.');
  else x.push(b?'Vor und nach der Schule ist Platz, dazwischen nur in Zwischenstunden.':festive(k)?'Feiertag: ein kleiner Plan reicht.':holiday(k)?'Du hast Ferien, darum ist mehr Platz.':'Du hast heute frei, darum ist mehr Platz.');
- if(f<0)x.push('Letzte Woche war es zu viel, darum weniger pro Tag.');if(f>0)x.push('Letzte Woche lief stark, darum kommt etwas dazu.');return x.join(' ')}
+ if(done7().n<12)x.push('Die ersten Tage plane ich bewusst etwas weniger, danach kommt von selbst mehr dazu.');else if(f<0)x.push('Letzte Woche war es zu viel, darum weniger pro Tag.');if(f>0)x.push('Letzte Woche lief stark, darum kommt etwas dazu.');return x.join(' ')}
 function now(){
  const r=C.rec(TODAY);if(r.off)return C.card('Heute frei','','<p class="mute">Ausfalltag. Der Plan wartet, nichts stapelt sich.</p>','nowc');
  const t=today(),n=next(),d=t.filter(o=>r.done[o.id]).length;
@@ -370,7 +392,7 @@ function load(code){let o;try{o=JSON.parse(new TextDecoder().decode(Uint8Array.f
 function awake(){const m=nowM();if(m>=240||m<0)return;const k=add(TODAY,-1),r=C.day(k),v=m+1440;if(v>(r.aw||0)+14){r.aw=v;C.saveDay(k)}}
 function slpSheet(){
  const p=plan8(),a=X().sla||{};
- C.openSheet(C.bh('Schlaf')+'<p class="mute small">Schultage und freie Tage liegen nah beieinander, darum schläfst du schneller ein und bist am Montag nicht müde. Geplant sind immer mindestens 8 Stunden: Schlaf ist die Zeit, in der Gelerntes und Training hängen bleiben.</p>'
+ C.openSheet(C.bh('Schlaf')+'<p class="mute small">An freien Tagen stehst du um dieselbe Zeit auf, nur ein früher Termin weckt dich vorher. Geplant sind immer mindestens 8 Stunden: Schlaf ist die Zeit, in der Gelerntes und Training hängen bleiben.</p>'
   +'<p class="mute small">Warst du länger weg, merkt die App das selbst: am späten Termin im Kalender und am Ladekabel oder an Polar. Dann lässt sie dich 8 Stunden schlafen, plant den Tag leichter und schiebt alles nach hinten. Kommen die Daten der Uhr erst später, passt sie den Plan dann an.</p>'
   +'<form data-form="slp">'+[['school','Schultag'],['free','Freier Tag']].map(x=>'<div class="fld">'+x[1]+'</div><div class="pair"><label class="fld">Ins Bett<input type="time" required name="b_'+x[0]+'" value="'+p[x[0]][0]+'"></label><label class="fld">Aufstehen<input type="time" required name="w_'+x[0]+'" value="'+p[x[0]][1]+'"></label></div>').join('')
   +'<label class="fld">Schulweg in Minuten, von Tür zu Tür<input type="number" name="way" inputmode="numeric" min="5" max="120" value="'+way()+'"></label>'

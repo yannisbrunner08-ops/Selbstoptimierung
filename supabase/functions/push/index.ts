@@ -679,10 +679,12 @@ type Night = { s?: number; w?: number; u?: number };
 type Slp = { key: string; nights: Record<string, Night>; last?: { e: string; at: number }; test?: number };
 const SLEEP = 495; // 8 Stunden Schlaf und 15 Minuten zum Einschlafen
 const LATEST = 660; // nie später als 11 Uhr
+/** Freier Tag: 8 Stunden Schlaf, aber nie vor der normalen Zeit (fw) und nie zu spät für den ersten Termin (lt) */
+const freeGoal = (d: any, s: number) => Math.min(Math.max(s + SLEEP, typeof d?.fw === "number" ? d.fw : 480), typeof d?.lt === "number" ? d.lt : LATEST, LATEST);
 /** Wann soll er an diesem Morgen aufstehen? An Schultagen gilt immer die feste Zeit */
 export function wakeGoal(data: any, date: string, wd: number, s: number) {
   const free = data?.days?.[date]?.free ?? wd >= 5;
-  if (free) return Math.min(s + SLEEP, LATEST);
+  if (free) return freeGoal(data?.days?.[date], s);
   const own = toMin(data?.learn?.x?.sleep?.school?.[1] || data?.profile?.a?.wake?.school || "");
   return isNaN(own) ? wakeTime(data, date, wd, { ...DEF, ...(data?.notify || {}) }) : own;
 }
@@ -711,7 +713,7 @@ export function plug(p: Slp, e: string, data: any, now: Date): number {
 export function awakeFix(data: any, p: Slp | null, date: string) {
   const n = p?.nights?.[date], d = data?.days?.[date];
   if (n?.s == null || !d || !d.free) return data;
-  const wk = n.w ?? Math.min(n.s + SLEEP, LATEST);
+  const wk = n.w ?? freeGoal(d, n.s);
   return { ...data, days: { ...data.days, [date]: { ...d, wk, moved: typeof d.wk === "number" && Math.abs(wk - d.wk) > 30 } } };
 }
 async function plugIn(db: any, q: URLSearchParams) {
