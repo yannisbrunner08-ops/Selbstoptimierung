@@ -94,11 +94,28 @@ function want(k){
  if(low(k))return out.slice(0,2);
  /* Alltag: füllt die Lücken mit dem, was sowieso guttut */
  return out.concat(daily(k),minis(k)).filter(w=>!sk[uid(w,k)])}
-/* Kleine Dinge über den Tag verteilt, jeden Tag andere. An Schultagen drei, sonst fünf. */
+/* Kleine Dinge über den Tag verteilt, jeden Tag andere. Frei fünf, an Schultagen drei und mit freiem Mittag vier. */
+const sunrise=k=>{const d=new Date(k+'T12:00');return Math.round(380+110*Math.cos((diff('2026-12-21',k)%365.25)/365.25*2*Math.PI)-60-d.getTimezoneOffset())}; /* ungefähr, für die Schweiz */
+const trip=k=>evs(k).find(e=>!near0(e[2])&&e[0]>night(k).wake+60); /* Termin, für den du aus dem Haus gehst */
+const ATSCHOOL=['licht','gehen','fremd','erklaer']; /* geht auch über Mittag in der Schule */
+/* Nur an Tagen, an denen es passt. Was hier nicht steht, geht immer. */
+const FITS={
+ licht:k=>night(k).wake+20>=sunrise(k),
+ fremd:k=>!!block(k)||!!trip(k),
+ strasse:()=>!paused('auto'),nachsprech:()=>!paused('eng'),machen:()=>!paused('geld'),
+ krume:k=>!C.rec(k).off&&!festive(k),
+ treppe:k=>!fitDays(monday(k)).includes(wdOf(k))&&!sporty(k),
+ leiste:k=>!paused('fit')&&!sporty(k)&&!matchOn(add(k,1))};
 function minis(k){
  if(paused('all'))return [];
- const n=diff('2026-01-01',k),b=block(k),M=PL.MINI,of=w=>Object.keys(M).filter(i=>M[i].w===w),p=(w,s)=>{const l=of(w);return l[(n+(s||0))%l.length]};
- return (b?[n%2?p('m'):p('f'),p('a'),p('e')]:[p('m'),p('f'),p('d'),p('a'),p('e')]).map(i=>'all:'+i)}
+ const n=diff('2026-01-01',k),b=block(k),M=PL.MINI,fits=i=>!FITS[i]||FITS[i](k);
+ /* Passt eine Idee nicht, springt die Suche eine halbe Runde weiter. So kommt nicht zweimal hintereinander dasselbe. */
+ const turn=(l,s)=>{const h=l.length>>1;for(let j=0;j<2*l.length;j++){const i=l[(s+(j>>1)+j%2*h)%l.length];if(fits(i))return i}},p=(w,s)=>turn(Object.keys(M).filter(i=>M[i].w===w),s==null?n:s);
+ const noon=()=>n%4===0&&fits('strasse')?'strasse':!b&&n%2&&trip(k)?'fremd':b?ATSCHOOL[n%ATSCHOOL.length]:turn(Object.keys(M).filter(i=>M[i].w==='d'&&!['strasse','fremd'].includes(i)),n);
+ const aft=[1,4].includes(wdOf(k))&&fits('leiste')?'leiste':turn(Object.keys(M).filter(i=>M[i].w==='a'&&i!=='leiste'),n);
+ return (b?[p(n%2?'m':'f',n>>1),b[1]>840&&noon(),aft,p('e')]:[p('m'),p('f'),noon(),aft,p('e')]).filter((i,j,l)=>i&&l.indexOf(i)===j).map(i=>'all:'+i)}
+/* Besondere Uhrzeiten: warm duschen etwa 90 Minuten vor dem Schlafen, Kopf leeren ganz am Schluss */
+const AT={warm:N=>N.end-100,kopf:N=>N.end-25};
 const cold=()=>Math.min(90,15+5*Object.values(C.DB().days).reduce((s,r)=>s+Object.keys(r.done||{}).filter(i=>/^p:all:.*:kalt$/.test(i)).length,0));
 const daily=k=>{const w=wdOf(k),b=block(k),o=[];if(paused('all'))return o;if(!b&&!festive(k))o.push('all:raus');if(!b&&[2,5].includes(w))o.push('all:ordnung');if(w===6)o.push('all:woche');if(!fitDays(monday(k)).includes(w)&&!sporty(k))o.push('all:dehnen');o.push('all:lesen');if(!festive(k))o.push('all:serie');return o};
 
@@ -108,7 +125,8 @@ const lv=t=>(X().lv||{})[t]||0;
 function make(w,k,n,short){
  const t=w.split(':')[0],r2=w.split(':')[1],o={id:uid(w,k),k:'plan',tr:t,area:TR[t].a,n},s=short||low(k)||festive(k)?1:0;if(s)o.short=1;
  if(t==='all'&&PL.MINI[r2]){const a=PL.MINI[r2],N=night(k),b=block(k);o.ty=r2;o.mini=1;o.t=a.t;o.min=a.min;o.sub=a.z;if(r2==='kalt')o.sub=cold()+' Sekunden, '+a.z;
-  o.at=a.w==='m'?N.wake+20:a.w==='f'?N.wake+35:a.w==='d'?775:a.w==='a'?(b?b[1]+way():945):N.end-75;return o}
+  o.at=a.w==='m'?N.wake+20:a.w==='f'?N.wake+35:a.w==='d'?775:a.w==='a'?(b?b[1]+way():945):N.end-75;
+  if(b&&ATSCHOOL.concat('strasse').includes(r2)&&!(r2==='licht'&&FITS.licht(k)))o.at=775;if(AT[r2])o.at=AT[r2](N);if(r2==='fremd'&&!b&&trip(k)){o.at=trip(k)[0]-20;o.fix=1}return o}
  if(t==='all'){const a=PL.DO[r2]||PL.DO.lesen;o.ty=r2 in PL.DO?r2:'lesen';o.t=a.t;o.min=o.short||block(k)?a.s0||a.min:a.min;o.at=o.ty==='lesen'?Math.floor((night(k).end-30-o.min)/15)*15:block(k)&&o.ty!=='serie'?0:(!block(k)&&a.free)||a.at||0;return o}
  if(r2&&!block(k))o.at=t==='eng'?810:t==='bm'?840:930; /* zweiter Block am Nachmittag: mit Abstand bleibt mehr hängen */
  if(t==='fit'){const w=PL.FITSEQ[n%4],easy=Math.floor(n/4)%6===5;o.ty=w;o.min=s?25:60;
@@ -188,8 +206,9 @@ function layout(k,list,from,trim){
   let m=slot();if(m+o.min>last&&trim&&!o.short){Object.assign(o,make(wOf(o),k,o.n,1));m=slot()}
   if(m+o.min<=last){o.time=hm(m);taken.push([m-gap,m+o.min+(o.tr==='fit'?30:gap)]);hard.push([m,m+o.min])}else delete o.time});
  /* Kleine Dinge kommen in die Pausen dazwischen */
- small.forEach(o=>{const m0=mv[o.id]&&mins(mv[o.id]);let m=m0!=null&&m0>=(from||0)?m0:Math.ceil(Math.max(o.at,from||0)/5)*5,g=0;if(m!==m0)while(g++<60){const c=hard.find(z=>m<z[1]&&m+o.min>z[0]);if(!c)break;m=Math.ceil(c[1]/5)*5}
-  if(m+o.min<=N.end-30&&(m===m0||m<o.at+(o.at===775?90:240))){o.time=hm(m);hard.push([m,m+o.min])}else delete o.time});
+ const lern=big.filter(o=>o.time&&['eng','bm','auto','geld'].includes(o.tr)).map(o=>mins(o.time)+o.min);
+ small.forEach(o=>{if(o.ty==='krume'&&lern.length)o.at=Math.max(...lern);if(o.fix&&!mv[o.id]&&o.at>=(from||0)){o.time=hm(o.at);return}const m0=mv[o.id]&&mins(mv[o.id]);let m=m0!=null&&m0>=(from||0)?m0:Math.ceil(Math.max(o.at,from||0)/5)*5,g=0;if(m!==m0)while(g++<60){const c=hard.find(z=>m<z[1]&&m+o.min>z[0]);if(!c)break;m=Math.ceil(c[1]/5)*5}
+  if(m+o.min<=N.end-(o.ty==='kopf'?10:30)&&(m===m0||m<o.at+(o.at===775?90:240))){o.time=hm(m);hard.push([m,m+o.min])}else delete o.time});
  return (trim?list.filter(o=>o.time):list).sort((x,y)=>(x.time||'99')<(y.time||'99')?-1:1)}
 
 /* ---------- Der ganze Tag als Ablauf ---------- */
@@ -212,7 +231,8 @@ function dayline(k){
  L.sort((p,q)=>p.a-q.a||p.b-q.b);
  if(!L.length||N.wake<=L[0].a)L.unshift({a:N.wake,b:N.wake+20,y:'wake',t:'Aufstehen',s:(N.real===1?'Laut Polar. ':N.real?'Laut Ladekabel. ':outOn(add(k,-1))&&!block(k)?'Später, weil der Abend davor länger wird. ':'')+'Gleich Licht an oder kurz raus, Wasser trinken, essen.'});
  const lu=L.find(l=>l.t==='Mittagessen');if(lu)lu.s=lu.a<=N.coffee-30?'Koffein nur bis '+hm(N.coffee)+' Uhr, sonst schläfst du schlechter.':'Ab jetzt kein Koffein mehr, sonst schläfst du schlechter.';
- if(N.bed<=1440&&!L.some(l=>l.b>N.bed-30))L.push({a:N.bed-30,b:N.bed,y:'calm',t:'Runterfahren',s:'Tasche und Kleider bereit, Handy weg, Licht runter.'});
+ if(N.bed<=1440&&!L.some(l=>l.b>N.bed-30&&!(l.x&&l.x.mini)))L.push({a:N.bed-30,b:N.bed,y:'calm',t:'Runterfahren',s:'Tasche und Kleider bereit, Handy weg, Licht runter.'});
+ L.sort((p,q)=>p.a-q.a||p.b-q.b);
  const out=[];let e=0;L.forEach(l=>{if(out.length&&l.a-e>=60)out.push({a:e,b:l.a,y:'free',t:span(l.a-e)+' frei'});out.push(l);e=Math.max(e,l.b)});
  if(N.bed-e>=60&&e<N.end-60)out.push({a:e,b:N.bed,y:'free',t:span(N.bed-e)+' frei'});if(N.bed>=e)out.push({a:N.bed,b:Math.max(N.bed,1440),y:'bed',t:'Schlafen',s:'Aufstehen um '+hm(night(add(k,1)).wake)+' Uhr.'});
  return {L:out,day:C.eventsOn(k).filter(x=>!x.time),loose:loose.concat(H.filter(x=>!x.time)),wake:N.wake}}
