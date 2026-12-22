@@ -130,7 +130,7 @@ function make(w,k,n,short){
  if(t==='all'&&PL.MINI[r2]){const a=PL.MINI[r2],N=night(k),b=block(k);o.ty=r2;o.mini=1;o.t=a.t;o.min=a.min;o.sub=a.z;if(r2==='kalt')o.sub=cold()+' Sekunden, '+a.z;
   o.at=a.w==='m'?N.wake+20:a.w==='f'?N.wake+35:a.w==='d'?775:a.w==='a'?(b?b[1]+way():945):N.end-75;
   if(b&&ATSCHOOL.concat('strasse').includes(r2)&&!(r2==='licht'&&FITS.licht(k)))o.at=775;if(AT[r2])o.at=AT[r2](N);if(r2==='fremd'&&!b&&trip(k)){o.at=trip(k)[0]-20;o.fix=1}return o}
- if(t==='all'){const a=PL.DO[r2]||PL.DO.lesen;o.ty=r2 in PL.DO?r2:'lesen';o.t=a.t;o.min=o.short||block(k)?a.s0||a.min:a.min;o.at=o.ty==='lesen'?Math.floor((night(k).end-30-o.min)/15)*15:block(k)&&o.ty!=='serie'?0:(!block(k)&&a.free)||a.at||0;return o}
+ if(t==='all'){const a=PL.DO[r2]||PL.DO.lesen;o.ty=r2 in PL.DO?r2:'lesen';o.t=a.t;o.min=o.short||block(k)?a.s0||a.min:a.min;o.at=o.ty==='lesen'?Math.floor((night(k).end-30-o.min)/15)*15:block(k)&&o.ty!=='serie'?0:(!block(k)&&a.free)||a.at||0;o.sub=PL.KURZ[o.ty];return o}
  if(r2&&!block(k))o.at=t==='eng'?810:t==='bm'?840:930; /* zweiter Block am Nachmittag: mit Abstand bleibt mehr hängen */
  if(t==='fit'){const w=PL.FITSEQ[n%4],easy=Math.floor(n/4)%6===5;o.ty=w;o.min=s?25:60;
   const C2=Math.floor(n/4),fb=[0,1,2,3,4,5,6].filter(i=>sporty(add(monday(k),i))).length;if(w==='C')o.ty=fb>1?'D':C2%2?'E':'C'; /* mit Fussball in der Woche reicht das Laufen dort */
@@ -144,7 +144,7 @@ function make(w,k,n,short){
   else{const sq=slots(k)||!holiday(k)?['q','fall','frei']:['q','fall'];o.ty=s?'q':sq[n%sq.length];o.min=s?10:{q:15,frei:30,fall:25}[o.ty];o.i=Math.floor(n/2)%PL.FALL.length;const f=PL.FALL[o.i];o.t={q:'Matura-Karten: '+['Wirtschaft und Recht','Geschichte','Deutsch'][Math.floor(n/2)%3]+' zuerst',frei:'Matura: '+PL.LEARN.frei.t,fall:'Matura, '+f[0]+': '+f[1]}[o.ty]}}
  if(t==='geld'){const l=cfg('geld').way==='job'?PL.JOB:PL.BIZ,i=bizAt(n);o.ty='biz';o.i=i;o.min=s?15:((cfg('geld').way==='job'?PL.JOBM:PL.BIZM)[i]||30);o.t='Einkommen: '+l[i][0]}
  /* Viel freie Zeit: Einheiten dürfen länger sein */
- const bl=block(k);if(!s&&(!bl||bl[1]<=840)){const m={'eng.q':[25,17],'bm.q':[20,14],'auto.q':[20,14],'auto.cmd':[20,9]}[t+'.'+o.ty];if(m){o.min=m[0];if(m[1])o.cards=m[1]}}
+ o.sub=o.sub||PL.KURZ[t+'.'+o.ty];const bl=block(k);if(!s&&(!bl||bl[1]<=840)){const m={'eng.q':[25,17],'bm.q':[20,14],'auto.q':[20,14],'auto.cmd':[20,9]}[t+'.'+o.ty];if(m){o.min=m[0];if(m[1])o.cards=m[1]}}
  return o}
 const bizAt=n=>{const l=cfg('geld').way==='job'?PL.JOB:PL.BIZ,m=n+(cfg('geld').st||0);return m<l.length?m:l.length-3+(m-l.length)%3};
 
@@ -313,6 +313,11 @@ function workout(o){
   for(let i=1;i<=n;i++)S.push(Object.assign({t:e.v[v],b:'Satz '+i+' von '+n+(e.sec?'':': '+r+' Wiederholungen'+(e.e?' '+e.e:''))+'. '+e.h,p:e.p},e.sec?{sec:r}:{}))});
  S.push({t:'Fertig machen',b:'2 Minuten aushängen und dehnen. Trink etwas und iss Eiweiss.'});return S}
 
+/* Was ist gemeint, wie geht es, warum? Steht beim Antippen und in der Einheit selbst */
+const eKey=o=>o.tr==='all'?o.ty:o.tr==='fit'?'fit':o.tr+'.'+o.ty;
+const explain=(o,steps)=>{const e=PL.ERKL[eKey(o)],a=o.tr==='all'?PL.MINI[o.ty]||PL.DO[o.ty]:null,l=steps?a&&a.l||(o.tr==='geld'?((cfg('geld').way==='job'?PL.JOB:PL.BIZ)[o.i||0]||[])[1]:null):null;
+ return e?'<div class="expl"><h3>Was ist gemeint?</h3><p>'+esc(e[0])+'</p>'+(l?'<h3>So geht es</h3><ol>'+l.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol>':'')+'<h3>Warum?</h3><p>'+esc(e[1])+'</p></div>':''};
+
 /* ---------- Durch eine Einheit führen ---------- */
 let S=null,tm=null,wl=null,rec=null;
 const box=()=>{let b=$('plr');if(!b){b=document.createElement('div');b.id='plr';b.className='iv plr';b.hidden=true;document.body.appendChild(b)}return b};
@@ -337,7 +342,7 @@ function start(id){
  try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>{if(S)wl=w;else w.release()}).catch(()=>{})}catch(e){}
  draw()}
 const shuffled=(a,seed)=>a.map((x,i)=>[x,(i*7+seed*13)%11+i/10]).sort((x,y)=>x[1]-y[1]).map(x=>x[0]);
-const shell=(body,foot)=>{box().innerHTML='<div class="ivin"><div class="ivbar"><button class="back" data-act="plX" aria-label="Schliessen">'+ic('x')+'</button><div class="ivtitle"><small>'+esc(TR[S.o.tr].n)+'</small>'+esc(S.o.t)+'</div><span style="width:44px"></span></div><div class="ivprog"><i style="width:'+Math.round(S.i/S.F.length*100)+'%"></i></div><div class="ivbody" id="plB">'+body+'</div><div class="ivfoot">'+foot+'</div></div>'};
+const shell=(body,foot)=>{box().innerHTML='<div class="ivin"><div class="ivbar"><button class="back" data-act="plX" aria-label="Schliessen">'+ic('x')+'</button><div class="ivtitle"><small>'+esc(TR[S.o.tr].n)+'</small>'+esc(S.o.t)+'</div><span style="width:44px"></span></div><div class="ivprog"><i style="width:'+Math.round(S.i/S.F.length*100)+'%"></i></div><div class="ivbody" id="plB">'+body+(S.i===0&&S.o.tr!=='fit'&&PL.ERKL[eKey(S.o)]?'<details class="note why"><summary>Was ist gemeint, und warum?</summary>'+explain(S.o)+'</details>':'')+'</div><div class="ivfoot">'+foot+'</div></div>'};
 const nxt=(l,a)=>'<button class="btn pri wide" data-act="'+(a||'plN')+'">'+(l||'Weiter')+'</button>';
 function draw(){
  stopT();if(rec&&rec.state==='recording')rec.stop();const f=S.F[S.i];if(!f)return end();
@@ -440,7 +445,7 @@ const ACT={
  plN:()=>{const f=S.F[S.i];if(f.y==='write')saveTx();if(f.p&&S.F[S.i+1])S.F.splice(S.i+1,0,{y:'rest',sec:f.p});S.i++;draw()},
  plVor:()=>{S.F=[{y:'train',w:workout(S.o)}];S.i=0;S.vor=1;draw()},
  plW2:()=>{S.F=S.F[0].w.map(s=>Object.assign({y:'step'},s));S.i=0;draw()},
- plSheet:d=>{const o=find(d.id),k=d.id.split(':')[2],dn=C.rec(k).done[d.id];C.openSheet(C.bh(esc(o.t))+'<p class="mute">'+C.nice(k)+(o.time?', '+o.time+' Uhr':'')+', '+o.min+' Minuten für '+TR[o.tr].n+'.</p>'+(dn||k<TODAY?'':'<label class="fld">Andere Uhrzeit<input type="time" id="plMv" value="'+(o.time||'')+'"></label>')+'<div class="stack2">'+(k===TODAY&&!dn?'<button class="btn pri wide" data-act="plGo2" data-id="'+esc(o.id)+'">'+ic('play')+' Los</button>':'')+(dn||k<TODAY?'':'<button class="btn wide" data-act="plMvS" data-id="'+esc(o.id)+'">Uhrzeit speichern</button><button class="linkbtn" data-act="skip" data-id="'+esc(o.id)+'">'+(k===TODAY?'Heute':'An diesem Tag')+' weglassen</button>')+'</div>')},
+ plSheet:d=>{const o=find(d.id),k=d.id.split(':')[2],dn=C.rec(k).done[d.id];C.openSheet(C.bh(esc(o.t))+'<p class="mute">'+C.nice(k)+(o.time?', '+o.time+' Uhr':'')+', '+o.min+' Minuten für '+TR[o.tr].n+'.</p>'+explain(o,1)+(dn||k<TODAY?'':'<label class="fld">Andere Uhrzeit<input type="time" id="plMv" value="'+(o.time||'')+'"></label>')+'<div class="stack2">'+(k===TODAY&&!dn?'<button class="btn pri wide" data-act="plGo2" data-id="'+esc(o.id)+'">'+ic('play')+' Los</button>':'')+(dn||k<TODAY?'':'<button class="btn wide" data-act="plMvS" data-id="'+esc(o.id)+'">Uhrzeit speichern</button><button class="linkbtn" data-act="skip" data-id="'+esc(o.id)+'">'+(k===TODAY?'Heute':'An diesem Tag')+' weglassen</button>')+'</div>')},
  plGo2:d=>{C.closeSheet();ACT.plGo(d)},
  plMvS:d=>{const t=$('plMv').value,k=d.id.split(':')[2];if(!t)return;if(k===TODAY&&mins(t)<nowM())return C.toast('Diese Zeit ist schon vorbei.');const x=X();x.mv=clean(x.mv);x.mv[d.id]=t;if(k===TODAY)C.day(k).psig='';C.saveL();C.closeSheet();C.render();C.toast('Verschoben. Der Rest passt sich an.')},
  plX:()=>{saveTx();close()},plZ:()=>close(),

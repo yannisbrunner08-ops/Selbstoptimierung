@@ -237,3 +237,5 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 label.btn{cursor:pointer}
 .sch{display:none}
 @media(min-width:960px){.sch{display:block;position:absolute;left:3px;right:3px;border-radius:8px;background:var(--cell);font:600 12px/1.2 Figtree;color:var(--mute);padding:6px 8px;overflow:hidden}}
+
+.expl{margin:4px 0 14px;font-size:16px;line-height:1.45}.expl h3{font-size:15px;margin:12px 0 3px;color:var(--ink)}.expl p{color:var(--mute);margin:0}.expl ol{margin:0;padding-left:22px;color:var(--mute);display:grid;gap:5px}.why{margin-top:18px}.why .expl{margin:0}
