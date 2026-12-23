@@ -143,10 +143,10 @@ function make(w,k,n,short){
   o.t={q:'Englisch: Grammatik wiederholen',teil:o.ty==='teil'&&teilT(PL.EXAM[o.i]),dict:'Englisch: Hören und schreiben',write:o.ty==='write'&&'Englisch: '+PL.WRITE[o.i][0]+' schreiben',speak:'Englisch: Sprechen üben',mock:'Englisch: Probeprüfung, ein Teil'}[o.ty];if(o.ty==='lek')setLek(o,lekAt('eng',0))}
  if(t==='auto'){const les=C.eventsOn(k).some(x=>LESSON.test(x.t));o.ty=les?'log':s?'cmd':['cmd','q','cmd'][n%3];o.min=les?5:15;o.t={log:'Fahrstunde auswerten',cmd:'Fahrprüfung im Kopf durchfahren',q:'Fahrprüfung: schwierige Situationen'}[o.ty]}
  if(t==='bm'){const e=examFor(k);if(e&&!(r2&&diff(k,e.date)===1)){const d=diff(k,e.date);o.ty=r2?'abruf':d===1?'letzt':d===2?'probe':d>=5?'neu':'abruf';o.ex=e.t.slice(0,60);o.min=s?20:d===2?45:35;o.t=o.ex+': '+PL.LEARN[o.ty].t;o.sub=d===1?'morgen ist es so weit':'in '+pl(d,'Tag','Tagen')}
-  else{const sq=SEQ.bm;o.ty=s?'q':sq[n%sq.length];o.min=s?10:{q:15,lek:20,fall:25}[o.ty];o.i=ord(sq,n,'fall')%PL.FALL.length;const f=PL.FALL[o.i];o.t={q:'Matura-Karten: '+['Wirtschaft und Recht','Geschichte','Deutsch'][Math.floor(n/2)%3]+' zuerst',fall:'Matura, '+f[0]+': '+f[1]}[o.ty];if(o.ty==='lek')setLek(o,lekAt('bm',0))}}
+  else{const sq=SEQ.bm;o.ty=s?'q':sq[n%sq.length];o.min=s?10:{q:15,lek:30,fall:25}[o.ty];o.i=ord(sq,n,'fall')%PL.FALL.length;const f=PL.FALL[o.i];o.t={q:'Matura-Karten: '+['Wirtschaft und Recht','Geschichte','Deutsch'][Math.floor(n/2)%3]+' zuerst',fall:'Matura, '+f[0]+': '+f[1]}[o.ty];if(o.ty==='lek')setLek(o,lekAt('bm',0))}}
  if(t==='geld'){const l=cfg('geld').way==='job'?PL.JOB:PL.BIZ,i=bizAt(n);o.ty='biz';o.i=i;o.min=s?15:((cfg('geld').way==='job'?PL.JOBM:PL.BIZM)[i]||30);o.t='Einkommen: '+l[i][0]}
  /* Viel freie Zeit: Einheiten dürfen länger sein */
- o.sub=o.sub||PL.KURZ[t+'.'+o.ty];const bl=block(k);if(!s&&(!bl||bl[1]<=840)){const m={'bm.lek':[30,12],'eng.q':[25,17],'bm.q':[20,14],'auto.q':[20,14],'auto.cmd':[20,9]}[t+'.'+o.ty];if(m){o.min=m[0];if(m[1])o.cards=m[1]}}
+ o.sub=o.sub||PL.KURZ[t+'.'+o.ty];const bl=block(k);if(!s&&(!bl||bl[1]<=840)){const m={'bm.lek':[30,0],'eng.q':[25,17],'bm.q':[20,14],'auto.q':[20,14],'auto.cmd':[20,9]}[t+'.'+o.ty];if(m){o.min=m[0];if(m[1])o.cards=m[1]}}
  return o}
 /* ---------- Lernweg: fertige Lektionen (lektion.js) in fester Reihenfolge ----------
    learn.x.lek[Schlüssel] = Tag, an dem die Lektion fertig wurde. Schlüssel: «e.tense» oder «b.w1». */
@@ -348,7 +348,7 @@ function start(id){
  if(o.tr==='fit')F.push({y:'frei',sec:o.min*60});
  else if(o.ty==='verb')F.push(...verbs(o));
  else if(o.ty==='lek'&&o.tr==='eng')F.push(...kurs(lekOf(o.lk).k));
- else if(o.ty==='lek'){const l=lekOf(o.lk),all=DECK[o.tr](),mine=all.filter(l.own).map(c=>Object.assign({},c,{r:'',n:l.t})),q=Q();F.push(...lesson(l));mine.slice(0,10).forEach(c=>F.push({y:'card',c}));
+ else if(o.ty==='lek'){const l=lekOf(o.lk),all=DECK[o.tr](),mine=all.filter(l.own).map(c=>Object.assign({},c,{r:'',n:l.t})),q=Q();F.push(...matur(l,mine));
   /* dazu, was aus früheren Lektionen heute fällig ist */
   all.filter(c=>!l.own(c)&&q[c.id]&&q[c.id][1]<=TODAY).sort((a,b)=>q[a.id][0]-q[b.id][0]).slice(0,Math.max(4,(o.cards||0)-mine.length)).forEach(c=>F.push({y:'card',c}))}
  else if(o.ty==='teil')PL.EXAM[o.i||0].forEach(e=>F.push(...part(e)));
@@ -361,7 +361,7 @@ function start(id){
  else if(o.ty==='log')F.push({y:'log'});
  else if(o.tr==='all'){const a=PL.MINI[o.ty]||PL.DO[o.ty]||PL.DO.lesen,d=diff('2026-01-01',o.id.split(':')[2]),g=a.k==='GELD'?PL.GELD[Math.floor(d/2)%PL.GELD.length]:null;F.push({y:'step',t:g?g[0]:a.k==='REDE'?PL.REDE[d%PL.REDE.length]:a.t,b:g?g[1]+' '+a.b:a.b,l:a.l,url:a.url&&a.url[0],un:a.url&&a.url[1],rec:o.ty==='rede',sec:o.ty==='kalt'?cold():o.ty==='rede'?60:o.min*60})}
  else if(o.ty==='fall'){[0].concat(o.min>=25?[1]:[]).forEach(j=>{const f=PL.FALL[(o.i+j*5)%PL.FALL.length];F.push({y:'step',t:f[1],b:f[2]+' Löse es zuerst selbst, auf Papier oder am PC.',sec:600},{y:'step',t:'Vergleichen: '+f[1],b:'Was hattest du, was hat gefehlt?',l:f[3]})})}
- else if(o.tr==='bm'){/* Passt eine fertige Lektion zur Prüfung, kommt sie zuerst */const les=o.ex?LEK.bm().filter(l=>l.re.test(o.ex)).slice(0,2):[];if(les.length&&o.ty!=='letzt'){const all=DECK.bm();les.forEach(l=>{if(o.ty==='neu')F.push(...lesson(l));all.filter(l.own).forEach(c=>F.push({y:'card',c:Object.assign({},c,{r:'',n:l.t})}))})}const L=PL.LEARN[o.ty]||PL.LEARN.frei,m=Math.round(o.min/L.s.length);L.s.forEach((x,i)=>F.push({y:'step',t:x,b:i?'':o.ex?'Thema: '+o.ex:'Nimm das Fach, in dem als Nächstes eine Prüfung kommt.',sec:m*60,opt:1}))}
+ else if(o.tr==='bm'){/* Passt eine fertige Lektion zur Prüfung, kommt sie zuerst */const les=o.ex?LEK.bm().filter(l=>l.re.test(o.ex)).slice(0,2):[];if(les.length&&o.ty!=='letzt'){const all=DECK.bm();les.forEach(l=>{const m=all.filter(l.own).map(c=>Object.assign({},c,{r:'',n:l.t}));if(o.ty==='neu')F.push(...matur(l,m));else F.push(...m.map(crd),...(o.ty==='probe'?tasks(l):[]))})}const L=PL.LEARN[o.ty]||PL.LEARN.frei,m=Math.round(o.min/L.s.length);L.s.forEach((x,i)=>F.push({y:'step',t:x,b:i?'':o.ex?'Thema: '+o.ex:'Nimm das Fach, in dem als Nächstes eine Prüfung kommt.',sec:m*60,opt:1}))}
  else{const l=(cfg('geld').way==='job'?PL.JOB:PL.BIZ)[o.i||0];l[1].forEach((x,i)=>F.push({y:'step',t:x,b:'',copy:cfg('geld').way!=='job'&&i===0&&PL.TEXTE[o.i]}))}
  S={o,F,i:0,at:Date.now(),ok:0,all:0,ex:[0,0]};if(old){Object.assign(S,old,{at:Date.now()-old.ms});C.toast('Weiter, wo du aufgehört hast.')}const b=box();b.hidden=false;document.body.style.overflow='hidden';
  try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>{if(S)wl=w;else w.release()}).catch(()=>{})}catch(e){}
@@ -373,6 +373,12 @@ const lpPut=()=>{try{const k=lpKey(S.o);if(k&&S.i&&S.F[S.i])localStorage.setItem
 const lpDel=o=>{try{const x=JSON.parse(localStorage.getItem('selbst-lp')||'null');if(x&&x.k===lpKey(o))localStorage.removeItem('selbst-lp')}catch(e){}};
 /* Englisch-Lektion: zuerst einstufen, dann nur üben, was fehlt, danach Aufgaben wie an der Prüfung */
 const crd=c=>({y:'card',c});
+/* Matura-Lektion: zuerst raten, dann der Stoff, dann schwierigere Fragen, am Schluss offene Aufgaben wie an der Prüfung */
+const bml=l=>PL.BML.find(b=>b.id===l.k),tasks=l=>(bml(l).f2||[]).map((x,i,a)=>({y:'fall',t:l.t+', Aufgabe '+(i+1)+' von '+a.length,b:x[0],p:x[1]}));
+function matur(l,mine){const hard=(bml(l).c2||[]).map(i=>'b.'+l.f+'.'+i),a=mine.filter(c=>!hard.includes(c.id)),b=mine.filter(c=>hard.includes(c.id)),h=Math.ceil(l.l.length/2);
+ return [{y:'step',t:l.t,b:'Zuerst '+a.length+' Fragen ohne Vorbereitung. Raten ist okay: Wer zuerst selbst überlegt, merkt sich die Erklärung danach besser.'},...a.map(crd),
+  {y:'step',t:'Das Wichtigste, Teil 1',b:'Lies es langsam und sag jeden Punkt in deinen Worten.',l:l.l.slice(0,h)},{y:'step',t:'Das Wichtigste, Teil 2',b:'Überleg bei jedem Punkt, wie er mit Teil 1 zusammenhängt.',l:l.l.slice(h)},
+  {y:'step',t:'Jetzt ohne Nachschauen',b:'Sag laut oder schreib auf, was du von «'+l.t+'» noch weisst. Lücken sind normal. Danach kommen schwierigere Fragen.',sec:90},...b.map(crd),...tasks(l)]}
 function kurs(k){const c=KC(k),K=PL.KURS[k];
  return [{y:'step',t:'Zuerst vier Fragen',b:'Sie sind so schwierig wie an der Prüfung. Raten ist okay. Danach überspringt die App alles, was du schon kannst.'},...c.p.map(crd),{y:'plan',k},
   {y:'step',t:'Part 4: Sätze umformen',b:'Acht Aufgaben wie an der Prüfung.',l:['Der zweite Satz muss dasselbe bedeuten wie der erste.','Benutze das Wort in Grossbuchstaben und verändere es nicht.','Schreib 2 bis 5 Wörter in die Lücke. Kurzformen wie don’t zählen als zwei.']},...c.k.map(crd),...part(K.c),
@@ -406,7 +412,6 @@ const spent=()=>Math.round((Date.now()-S.at)/6e4),FILL=['lek','teil','q','verb',
 function refill(){const o=S.o,used=new Set(S.F.map(f=>f.c&&f.c.id));if(o.ty==='verb'){const r=S.rd=(S.rd||0)+1,z=vbT(o.n+r)[r%2];return [{y:'zeit',z,n:o.n+r},...zCards(z,o.n+r,5),...vPick('f',5),...vPick('s',4)]}
  return pick(o.tr,used.size+12).filter(c=>!used.has(c.id)).slice(0,8).map(crd)}
 /* Eine Lektion: erklären, aus dem Kopf wiederholen, dann kommen die Fragen */
-const lesson=l=>[{y:'step',t:l.t,b:'Lies es langsam und sag jeden Punkt in deinen Worten.',l:l.l},{y:'step',t:'Jetzt ohne Nachschauen',b:'Sag laut oder schreib auf, was du von «'+l.t+'» noch weisst. Lücken sind normal. Danach kommen Fragen mit Lösungen.',sec:90}];
 /* Ein Prüfungsteil: Text lesen oder hören, dann Fragen dazu. Beim Lückentext steht jede Lücke in ihrem Satz, gelöste Lücken sind gefüllt */
 const q0=e=>{e.q=e.q.map(q=>Array.isArray(q[1])?['m',...q]:q)};
 function part(e){
@@ -435,6 +440,7 @@ function draw(){
  if(f.y==='teach'){shell('<h2 class="plh">'+esc(f.s.t)+'</h2><p class="plb ink">'+esc(f.s.e)+'</p><ul class="bsp">'+f.s.b.map(b=>'<li><b lang="en">'+esc(b[0])+'</b><small>'+esc(b[1])+'</small></li>').join('')+'</ul>',nxt('Üben'));return}
  if(f.y==='zeit'){const z=f.z,v=PL.TV[(f.n*7)%12][0];shell('<p class="ivpre">Zeit für heute</p><h2 class="plh">'+esc(z.n)+'</h2><p class="plb ink">'+esc(z.w)+'</p><ul class="bsp"><li><b>'+esc(z.m)+'</b><small>So wird sie gebildet</small></li><li><b lang="en">'+esc(z.s)+'</b><small>Daran erkennst du sie</small></li></ul><table class="ktab" lang="en"><caption>'+esc(v)+'</caption>'+['I','You','He','They'].map(p=>'<tr><td>'+p+' '+esc(conj(z.k,v,p,'+')[0])+'</td><td>'+p+' '+esc(conj(z.k,v,p,'-')[0])+'</td></tr>').join('')+'<tr><td colspan="2">'+esc(conj(z.k,v,'He','?')[0].replace(/^./,c=>c.toUpperCase()))+'?</td></tr></table>',nxt('Üben'));return}
  if(f.y==='own'){shell('<h2 class="plh">Jetzt über dich</h2><p class="plb">'+esc(f.b)+'</p><textarea class="ivin1" id="plOw" rows="6" lang="en" aria-label="Deine Sätze" placeholder="Schreib auf Englisch"></textarea><details class="note" style="margin-top:14px"><summary>Beispiel zum Vergleichen</summary><p lang="en">'+esc(f.x)+'</p></details>',nxt());return}
+ if(f.y==='fall'){shell('<h2 class="plh k">'+esc(f.t)+'</h2><p class="plb ink">'+esc(f.b)+'</p>'+(f.open?(f.txt?'<div class="note"><b>Deine Antwort</b>'+paras(f.txt)+'</div>':'')+'<h2 class="plh k">Welche Punkte hattest du?</h2><p class="plb">Tippe an, was sinngemäss in deiner Antwort steht. Sei streng mit dir.</p><div class="ivopts">'+f.p.map((x,i)=>'<button class="opt'+(f.h[i]?' ri':'')+'" data-act="plT" data-i="'+i+'" aria-pressed="'+!!f.h[i]+'">'+esc(x)+'</button>').join('')+'</div>':'<textarea class="ivin1" id="plOw" rows="8" lang="de-CH" aria-label="Deine Antwort" placeholder="Schreib deine Antwort, Stichworte reichen">'+esc(f.txt||'')+'</textarea>'),f.open?nxt('Weiter','plTN'):nxt('Mit Lösung vergleichen','plTO'));return}
  if(f.y==='text'){shell('<h2 class="plh">'+esc(f.t)+'</h2><p class="plb">'+esc(f.b)+'</p>'+paras(f.x),nxt(S.i===S.F.length-1?'Fertig':'Weiter'));return}
  if(f.y==='hear'){shell('<h2 class="plh">'+esc(f.e.t)+'</h2><p class="plb">Lies zuerst die Fragen. Dann hör den Text zweimal, wie an der Prüfung. Er läuft weiter, wenn du zu den Fragen gehst. Am Schluss kannst du alles nachlesen.</p><ol class="pll" lang="en">'+f.e.q.map(q=>'<li>'+gap(q[1])+(q[0]==='m'?'<small class="mute" style="display:block">'+q[2].map(esc).join(' / ')+'</small>':'')+'</li>').join('')+'</ol><div class="row" style="margin-top:16px"><button class="btn sp" data-act="plH">'+ic('play')+' Abspielen</button><button class="btn sp" data-act="plH" data-r=".75">Langsam</button></div>',nxt('Zu den Fragen'));return}
  if(f.y==='step'){
@@ -475,7 +481,7 @@ function answered(ok,html){const f=S.F[S.i];if(f.ans)return;f.ans=1;if(!f.again)
  if(ok&&!['lek','teil'].includes(S.o.ty)){const s=S,i=S.i;setTimeout(()=>{if(S===s&&S.i===i){S.i++;draw()}},1300)}}
 function end(){
  stopT();const o=S.o;
- lpDel(o);const res=(S.ex[1]>=5?'<p class="plb ink">Prüfungsaufgaben: '+S.ex[0]+' von '+S.ex[1]+' richtig, das sind '+Math.round(S.ex[0]/S.ex[1]*100)+' Prozent.'+(o.tr==='eng'?' Zum Bestehen brauchst du an der Prüfung ungefähr 60 Prozent.':'')+'</p>':'')+(S.all?'<p class="plb">'+S.ok+' von '+S.all+' auf Anhieb richtig.'+(S.ok<S.all&&o.ty!=='teil'?' Die falschen kommen morgen wieder.':'')+(o.lk&&openL(o.tr).filter(l=>l.id!==o.lk).length?' Nächste Lektion: '+esc(openL(o.tr).filter(l=>l.id!==o.lk)[0].t)+'.':'')+'</p>':'');
+ lpDel(o);const res=(S.ex[1]>=5?'<p class="plb ink">Prüfungsaufgaben: '+S.ex[0]+' von '+S.ex[1]+(o.tr==='bm'?' Punkten':' richtig')+', das sind '+Math.round(S.ex[0]/S.ex[1]*100)+' Prozent.'+(o.tr==='eng'?' Zum Bestehen brauchst du an der Prüfung ungefähr 60 Prozent.':'')+'</p>':'')+(S.all?'<p class="plb">'+S.ok+' von '+S.all+' auf Anhieb richtig.'+(S.ok<S.all&&o.ty!=='teil'?' Die falschen kommen morgen wieder.':'')+(o.lk&&openL(o.tr).filter(l=>l.id!==o.lk).length?' Nächste Lektion: '+esc(openL(o.tr).filter(l=>l.id!==o.lk)[0].t)+'.':'')+'</p>':'');
  S.i=S.F.length;
  if(o.tr==='fit'&&S.vor)shell('<div class="ivbig ok">✓</div><h2 class="plh">Training geschafft.</h2><p class="plb">Wie war es? Danach richtet sich dein nächstes Training.</p><div class="ivopts">'+[['2','Zu leicht'],['1','Hat gepasst'],['-1','Zu schwer']].map(x=>'<button class="opt" data-act="plE" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>','');
  else finish(0,res)}
@@ -553,13 +559,14 @@ const ACT={
  plVor:()=>{S.F=[{y:'train',w:workout(S.o)}];S.i=0;S.vor=1;draw()},
  plW2:()=>{S.F=S.F[0].w.map(s=>Object.assign({y:'step'},s));S.i=0;draw()},
  plH:d=>{const f=S.F[S.i];readOut(f.e?f.e.x:f.c.hr,+d.r||.95)},
- lekGo:d=>{beepInit();const l=lekOf(d.id),t=l.id[0]==='e'?'eng':'bm',o={id:'p:'+t+':'+TODAY+':'+Date.now().toString(36),k:'plan',tr:t,area:TR[t].a,n:count(t),ty:'lek',min:t==='eng'?30:20,xt:1};go(setLek(o,l))},
+ lekGo:d=>{beepInit();const l=lekOf(d.id),t=l.id[0]==='e'?'eng':'bm',o={id:'p:'+t+':'+TODAY+':'+Date.now().toString(36),k:'plan',tr:t,area:TR[t].a,n:count(t),ty:'lek',min:30,xt:1};go(setLek(o,l))},
  plSheet:d=>{const o=find(d.id),k=d.id.split(':')[2],dn=C.rec(k).done[d.id];C.openSheet(C.bh(esc(o.t))+'<p class="mute">'+C.nice(k)+(o.time?', '+o.time+' Uhr':'')+', '+o.min+' Minuten für '+TR[o.tr].n+'.</p>'+explain(o,1)+(dn||k<TODAY?'':'<label class="fld">Andere Uhrzeit<input type="time" id="plMv" value="'+(o.time||'')+'"></label>')+'<div class="stack2">'+(k===TODAY&&!dn?'<button class="btn pri wide" data-act="plGo2" data-id="'+esc(o.id)+'">'+ic('play')+' Los</button>':'')+(dn||k<TODAY?'':'<button class="btn wide" data-act="plMvS" data-id="'+esc(o.id)+'">Uhrzeit speichern</button><button class="linkbtn" data-act="skip" data-id="'+esc(o.id)+'">'+(k===TODAY?'Heute':'An diesem Tag')+' weglassen</button>')+'</div>')},
  plGo2:d=>{C.closeSheet();ACT.plGo(d)},
  plMvS:d=>{const t=$('plMv').value,k=d.id.split(':')[2];if(!t)return;if(k===TODAY&&mins(t)<nowM())return C.toast('Diese Zeit ist schon vorbei.');const x=X();x.mv=clean(x.mv);x.mv[d.id]=t;if(k===TODAY)C.day(k).psig='';C.saveL();C.closeSheet();C.render();C.toast('Verschoben. Der Rest passt sich an.')},
  plX:()=>{saveTx();close()},plZ:()=>close(),
  plT:(d,b)=>{beepInit();b.hidden=true;timer(S.F[S.i].sec,()=>{if(S&&S.o.tr==='fit'&&/^500 m/.test(S.F[S.i].t)){S.i++;draw();const f=S.F[S.i];if(f&&f.sec&&/^500 m/.test(f.t))ACT.plT({},document.querySelector('#plr [data-act=plT]'))}})},
  plO:d=>{const c=S.F[S.i].c,ok=+d.v===c.q[3];if(S.F[S.i].ans)return;document.querySelectorAll('#plr .opt').forEach(b=>{b.disabled=true;if(+b.dataset.v===c.q[3])b.classList.add('ri');else if(b.dataset.v===d.v)b.classList.add('wr')});answered(ok,'<p>'+esc(c.q[4])+'</p>')},
+ plTO:()=>{const f=S.F[S.i];f.txt=$('plOw').value.trim();f.open=1;f.h=f.p.map(()=>0);lpPut();draw();$('plB').scrollTop=0},plT:d=>{const f=S.F[S.i],y=$('plB').scrollTop;f.h[d.i]=f.h[d.i]?0:1;draw();$('plB').scrollTop=y},plTN:()=>{const f=S.F[S.i];S.ex[0]+=f.h.reduce((a,b)=>a+b,0);S.ex[1]+=f.p.length;ACT.plN()},
  plW:()=>{const c=S.F[S.i].c,v=$('plI').value,A=ansOf(c.q);if(!norm(v))return C.toast('Schreib zuerst eine Antwort. Raten ist okay.');let t=v;if(c.q[0]==='k'){/* Wer den ganzen Satz schreibt, wird nicht bestraft */const [a,b]=c.q[3].split('___').map(norm),n=norm(v);if(a&&n.startsWith(a+' ')&&(!b||n.endsWith(b)))t=n.slice(a.length,b?n.length-b.length:undefined)}answered(same(t,A),'<p>'+(same(t,A)&&norm(t)===norm(A[0])?'':'Lösung: <b lang="en">'+esc(A[0])+'</b>. ')+esc(whyOf(c.q))+'</p>')},
  plNo:()=>{const c=S.F[S.i].c;answered(false,'<p>Lösung: <b lang="en">'+esc(ansOf(c.q)[0])+'</b>. '+esc(whyOf(c.q))+'</p>')},
  plOk:()=>{const f=S.F[S.i];if(f.rq)S.F=S.F.filter(x=>x!==f.rq);if(!f.again){S.ok++;if(f.c.ex)S.ex[0]++}grade(f.c.id,true);f.res=1;S.i++;draw()},
