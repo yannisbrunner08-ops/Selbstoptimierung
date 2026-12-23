@@ -6,6 +6,7 @@ const ERKL={
  /* kleine Dinge */
  mobil:['Du bewegst gleich nach dem Aufstehen einmal alle grossen Gelenke durch: Rücken, Hüfte, Knie und Schultern.','Nach der Nacht bist du steif. Beweglichkeit wird besser, wenn du oft ein bisschen übst statt selten lang.'],
  flieg:['Eine ganz kurze Runde zum Aufwachen. Für dich ist das locker, das richtige Training kommt später.','Bewegung bringt den Kreislauf in Gang und macht wacher.'],
+ mut:['Jeden Tag eine kleine Sache, vor der du dich eigentlich lieber drückst. Sie ist ungefährlich und dauert höchstens 10 Minuten. Was heute dran ist, steht im Titel.','Mut wächst durch Wiederholen: Was du oft machst, fühlt sich bald normal an. Und danach bist du stolz, weil du es trotzdem gemacht hast.'],
  kalt:['Du duschst wie immer warm. Nur die letzten Sekunden stellst du auf kalt.','Kaltes Wasser macht sofort wach. In einer Studie mit rund 3000 Leuten fehlten Kaltduscher weniger bei der Arbeit, sie waren aber nicht seltener krank. Der grösste Gewinn ist, dass du etwas Unangenehmes trotzdem machst.'],
  licht:['Du gehst nach draussen, bevor du anfängst zu lernen. Es muss nicht sonnig sein.','Helles Licht am Tag stellt deine innere Uhr. Studierende mit wenig Tageslicht schliefen in einer Studie im Winter später ein.'],
  bett:['Du machst dein Zimmer in drei Minuten bereit zum Lernen: frische Luft, gemachtes Bett, freier Tisch.','In verbrauchter Luft kann man sich oft schlechter konzentrieren. Dass du das Bett machst, ist einfach ein guter Anfang.'],
