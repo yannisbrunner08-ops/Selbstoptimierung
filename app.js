@@ -53,7 +53,10 @@ let P,L,cr;ensure();
 const rec=k=>DB.days[k]||{done:{}};
 const day=k=>{const r=DB.days[k]||(DB.days[k]={done:{},extra:[],off:false,u:0});r.done=r.done||{};return r};
 let pushLater=()=>{};
-const persist=()=>{store.set('selbst-data',DB);pushLater()};
+/* base: der Stand, den dieses Gerät zuletzt mit dem Server geteilt hat. Immer zusammen mit DB speichern */
+let base=store.get('selbst-base',null);
+const keep=()=>{store.set('selbst-data',DB);store.set('selbst-base',base)};
+const persist=()=>{keep();pushLater()};
 const saveL=()=>{L.u=Date.now();serverSnapshot();persist()};
 const saveP=()=>{P.u=Date.now();persist()};
 const saveDay=k=>{const r=day(k);r.u=cr.u=Date.now();serverSnapshot();persist()};
@@ -316,7 +319,7 @@ function render(soft){
  $('nav').innerHTML='<button class="logo" data-act="add" aria-label="Hinzufügen">'+ic('plus')+'</button>'+NAV.map((k,i)=>(i===2?'<button class="mid" data-act="add" aria-label="Hinzufügen"><i>'+ic('plus')+'</i></button>':'')+'<button data-act="go" data-v="'+k+'" class="'+(k===tab()?'on':'')+'"'+(k===tab()?' aria-current="page"':'')+'>'+ic(V[k][1])+V[k][0]+'</button>').join('')}
 $('app').addEventListener('focusout',()=>setTimeout(()=>{if(later)render(true)},150));
 function go(v){flushText();view=v;if(v!=='woche'&&v!=='routinen')wOff=0;if(v==='routinen')wOff=Math.min(0,wOff);render();scrollTo(0,0)}
-function rebuild(soft){ensure();migrate();serverSnapshot();store.set('selbst-data',DB);render(soft)}
+function rebuild(soft){ensure();migrate();serverSnapshot();keep();render(soft)}
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
 function sparks(el){if(!el||matchMedia('(prefers-reduced-motion:reduce)').matches)return;const b=el.getBoundingClientRect();for(let i=0;i<16;i++){const s=document.createElement('i'),a=Math.random()*6.28,d=30+Math.random()*60;s.className='spark';s.style.cssText='left:'+(b.left+b.width/2)+'px;top:'+(b.top+b.height/2)+'px;--x:'+Math.cos(a)*d+'px;--y:'+Math.sin(a)*d+'px';document.body.appendChild(s);setTimeout(()=>s.remove(),720)}}
 
@@ -484,15 +487,47 @@ function merge(r){if(!r||!r.days)return;
  const x=DB.learn.x=DB.learn.x||{},all=x.items=x.items||{};
  for(const src of [mine,r.learn&&r.learn.x&&r.learn.x.items||{}])for(const id in src)if(!all[id]||(src[id].u||0)>(all[id].u||0))all[id]=src[id];
  if(r.notify&&(r.notify.u||0)>((DB.notify&&DB.notify.u)||0))DB.notify=r.notify;
- ensure();store.set('selbst-data',DB);rebuild(true)}
-async function pushNow(){if(!sb||!user||!ready)return;
- const {error}=await sb.from('app_state').upsert({user_id:user.id,data:DB,updated_at:new Date().toISOString()});
- setSync(error?'nicht synchronisiert':'synchronisiert')}
-async function pull(){if(!sb||!user)return;setSync('lädt…');
- const {data,error}=await sb.from('app_state').select('data').eq('user_id',user.id).maybeSingle();
- if(error){setSync(navigator.onLine?'Sync-Fehler':'offline');return}
- if(data)merge(data.data);ready=true;await pushNow();
- connect.refresh()}
+ ensure()}
+/* Drei Stände vergleichen: base (zuletzt geteilt), m (hier), t (Server). Was nur auf einer Seite geändert wurde, gilt.
+   Nur wenn beide dasselbe geändert haben, zählt die Uhrzeit. Eine Uhr, die vorgeht, gewinnt so nicht ewig. */
+const isO=x=>!!x&&typeof x==='object'&&!Array.isArray(x),norm=x=>JSON.parse(JSON.stringify(x));
+const eq=(a,b)=>{if(a===b)return true;if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;const k=Object.keys(a);return k.length===Object.keys(b).length&&k.every(x=>x in b&&eq(a[x],b[x]))};
+const stamp=(o,u)=>typeof o.u==='number'?Math.min(o.u,Date.now()+6e4):u;
+function merge3(b,m,t,um=0,ut=0){
+ if(eq(m,t)||eq(t,b))return m;if(eq(m,b))return t;
+ if(!isO(m)||!isO(t))return um>=ut?m:t;
+ um=stamp(m,um);ut=stamp(t,ut);const o={};
+ for(const k of new Set([...Object.keys(m),...Object.keys(t)])){const v=merge3(isO(b)?b[k]:undefined,m[k],t[k],um,ut);if(v!==undefined)o[k]=v}
+ if(typeof m.u==='number'&&typeof t.u==='number')o.u=Math.max(m.u,t.u);
+ return o}
+function take(r,old){
+ const before=norm(DB);
+ if(old){DB=merge3(old,before,r);const c=x=>(x.credits||{}).c||0;if(DB.credits)DB.credits.c=Math.max(0,c(before)+c(r)-c(old));ensure()}else merge(r);
+ if(eq(before,norm(DB)))return;
+ const a=document.activeElement;
+ if(!$('sheet').hidden||coach.open()||a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)){migrate();serverSnapshot()}else rebuild(true)}
+/* Speichern nur, wenn der Server noch den Stand hat, den wir kennen. Sonst zuerst holen und zusammenführen. */
+let busy=false,again=false;
+async function sync(fresh){if(!sb||!user)return;if(busy){again=again||(fresh?'f':'p');return}
+ busy=true;const uid=user.id,tab=()=>sb.from('app_state'),fail=()=>setSync(navigator.onLine?'nicht synchronisiert':'offline');
+ try{for(let n=0;n<6;n++){
+  if(fresh||!base||base.uid!==uid){
+   const {data,error}=await tab().select('data,updated_at').eq('user_id',uid).maybeSingle();
+   if(error)return fail();if(!user||user.id!==uid)return;
+   const old=base&&base.uid===uid?base.d:null;
+   const raw=data&&norm(data.data); /* eigene Kopie, sonst ändert jedes Häkchen auch den Vergleichsstand */
+   if(data&&data.data&&data.data.days)take(data.data,old);
+   base={uid,at:data?data.updated_at:null,d:data?raw:null};keep();ready=true;fresh=false}
+  const sent=norm(DB);if(base.d&&eq(sent,base.d))return setSync('synchronisiert');
+  const row={data:sent,updated_at:new Date().toISOString()};
+  const {data,error}=base.at?await tab().update(row).eq('user_id',uid).eq('updated_at',base.at).select('updated_at'):await tab().insert(Object.assign({user_id:uid},row)).select('updated_at');
+  if(error&&error.code!=='23505')return fail();
+  if(data&&data.length){base={uid,at:data[0].updated_at,d:sent};keep();return setSync('synchronisiert')}
+  fresh=true}
+  fail()}catch(e){fail()}
+ finally{busy=false;if(again){const f=again==='f';again=false;f?pull():pushLater()}}}
+const pushNow=()=>{pt=0;return ready?sync(false):undefined};
+async function pull(){if(!sb||!user)return;setSync('lädt…');await sync(true);connect.refresh()}
 pushLater=()=>{clearTimeout(pt);pt=setTimeout(pushNow,800)};
 const showAuth=v=>{$('auth').hidden=!v};
 const aMsg=(t,err)=>{$('aMsg').textContent=t;$('aMsg').classList.toggle('err',!!err)};
@@ -519,13 +554,16 @@ async function signOut(){if(user&&sb){await sb.auth.signOut();toast('Abgemeldet.
 if(sb){sb.auth.onAuthStateChange((ev,session)=>{user=session?session.user:null;
   if(user){showAuth(false);setTimeout(pull,0)}
   else{ready=false;setSync(store.get('selbst-skip',0)?'nur auf diesem Gerät':'');if(!store.get('selbst-skip',0))showAuth(true)}});
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&key(new Date())===TODAY)pull()});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(pt){clearTimeout(pt);pushNow()}}else if(key(new Date())===TODAY)pull()});
  addEventListener('online',pull)}
 else setSync('offline');
 
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 
 /* ---------- Mitteilungen ---------- */
+/* Bist du in der App, sind alte Mitteilungen auf dem Sperrbildschirm überholt */
+async function clearNotes(){try{const r=await navigator.serviceWorker.getRegistration();(await r.getNotifications()).forEach(n=>n.close())}catch(e){}}
+clearNotes();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')clearNotes()});
 const NDEF={times:['07:30','10:00','12:30','15:00','17:30','20:00'],weStart:'09:30',strict:true,extra:true};
 const N=()=>Object.assign({},NDEF,DB.notify);
 const nMsg=(t,err)=>{$('ntMsg').textContent=t;$('ntMsg').classList.toggle('err',!!err)};
