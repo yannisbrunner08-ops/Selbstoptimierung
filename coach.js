@@ -187,7 +187,7 @@ function setLek(o,l){const all=LEK[o.tr]();o.lk=l.id;o.t=(o.tr==='eng'?'Englisch
 const bizAt=n=>{const l=cfg('geld').way==='job'?PL.JOB:PL.BIZ,m=n+(cfg('geld').st||0);return m<l.length?m:l.length-3+(m-l.length)%3};
 
 /* ---------- Freie Zeit suchen und Uhrzeiten setzen ---------- */
-const DUR=x=>/weihnacht|silvester|familienf|ausgang|party|hochzeit/i.test(x.t)?360:MATCH.test(x.t)?120:SPORT.test(x.t)?90:60;
+const DUR=x=>/schicht|gastro|einsatz/i.test(x.t)?300:/weihnacht|silvester|familienf|ausgang|party|hochzeit/i.test(x.t)?360:MATCH.test(x.t)?120:SPORT.test(x.t)?90:60;
 const evs=k=>C.eventsOn(k).filter(x=>x.time).map(x=>{const a=mins(x.time);return [a,Math.max(a+15,x.to?(mins(x.to)<a?1440:mins(x.to)):a+DUR(x)),x]});
 const hits=(l,a,b)=>l.some(z=>a<z[1]&&b>z[0]);
 /* Schlaf: jeden Tag fast gleich, auch frei. Das ist erholsamer als ausschlafen, und 8 Stunden bleiben immer.
@@ -309,7 +309,7 @@ function today(){
  if(!r.plan||r.psig!==s){
   const keep=old.filter(o=>r.done[o.id]||o.xt),have=keep.map(o=>o.id),skip=r.skip||{},n={};
   const fresh=want(TODAY).filter(w=>!have.includes(uid(w,TODAY))&&!skip[uid(w,TODAY)]).map(w=>{const t=w.split(':')[0];if(w!=='eng:v')n[t]=n[t]==null?count(t):n[t]+1;return make(w,TODAY,n[t])});
-  r.plan=keep.concat(layout(TODAY,fresh,nowM()>night(TODAY).wake+75?nowM()+5:0,!old.length).filter(o=>o.time||old.some(x=>x.id===o.id)));r.psig=s} /* was neu dazukommt und heute nicht mehr passt, fällt weg */
+  r.plan=keep.concat(layout(TODAY,fresh,nowM()>night(TODAY).wake+75?nowM()+5:0,!old.length).filter(o=>o.time||old.some(x=>x.id===o.id&&(!x.time||mins(x.time)+x.min<=nowM()))));r.psig=s} /* was wegen eines neuen Termins nicht mehr passt, fällt weg. Verpasstes bleibt stehen */
  const mi=o=>o.mini&&!r.done[o.id],open=r.plan.filter(o=>!r.done[o.id]&&!o.mini); /* Kleines rückt nicht nach, es kommt morgen wieder */
  if(open.some(o=>o.time&&mins(o.time)+45<nowM())){const o=layout(TODAY,open,nowM()+5);r.plan=r.plan.filter(x=>r.done[x.id]||mi(x)).concat(o)}
  r.plan.sort((x,y)=>(x.time||'99')<(y.time||'99')?-1:1);
