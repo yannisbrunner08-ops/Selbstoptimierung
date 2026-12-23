@@ -93,8 +93,9 @@ function want(k){
   if(ex)put('bm');if(C.eventsOn(d).some(x=>LESSON.test(x.t)))put('auto');
   for(let n=room(d);out.length<n;){const t=LT.filter(x=>W[x]&&has(x)<cap(x,d)).sort((x,y)=>(got[x]+1)/W[x]-(got[y]+1)/W[y]||has(x)-has(y))[0];if(!t||!put(t))break}}
  if(!paused('fit')&&fitDays(mo).includes(wdOf(k)))out.splice(1,0,'fit');
- const sk=X().sk||{};out=out.filter(w=>!sk[uid(w,k)]);
- if(low(k))return out.slice(0,2);
+ const sk=X().sk||{},vb=paused('eng')?[]:['eng:v'];out=out.filter(w=>!sk[uid(w,k)]);
+ if(low(k))return out.slice(0,2).concat(vb).filter(w=>!sk[uid(w,k)]);
+ out=out.concat(vb); /* jeden Tag einmal Verben */
  /* Alltag: füllt die Lücken mit dem, was sowieso guttut */
  return out.concat(daily(k),minis(k)).filter(w=>!sk[uid(w,k)])}
 /* Kleine Dinge über den Tag verteilt, jeden Tag andere. Frei fünf, an Schultagen drei und mit freiem Mittag vier. */
@@ -123,7 +124,7 @@ const cold=()=>Math.min(90,15+5*Object.values(C.DB().days).reduce((s,r)=>s+Objec
 const daily=k=>{const w=wdOf(k),b=block(k),o=[];if(paused('all'))return o;if(!b&&!festive(k))o.push('all:raus');if(!b&&[2,5].includes(w))o.push('all:ordnung');if(w===6)o.push('all:woche');if(!fitDays(monday(k)).includes(w)&&!sporty(k))o.push('all:dehnen');o.push('all:lesen');if(!festive(k))o.push('all:serie');return o};
 
 /* Welche Einheit kommt als Nächstes? n zählt, wie oft du den Bereich schon gemacht hast. */
-const count=t=>Object.values(C.DB().days).reduce((s,r)=>s+Object.keys(r.done||{}).filter(i=>i.startsWith('p:'+t+':')).length,0);
+const count=t=>Object.values(C.DB().days).reduce((s,r)=>s+Object.keys(r.done||{}).filter(i=>i.startsWith('p:'+t+':')&&!/^p:eng:[^:]+:v/.test(i)).length,0); /* der tägliche Verben-Block zählt nicht zur Reihenfolge der Lektionen */
 const lv=t=>(X().lv||{})[t]||0;
 function make(w,k,n,short){
  const t=w.split(':')[0],r2=w.split(':')[1],o={id:uid(w,k),k:'plan',tr:t,area:TR[t].a,n},s=short||low(k)||festive(k)?1:0;if(s)o.short=1;
@@ -131,33 +132,34 @@ function make(w,k,n,short){
   o.at=a.w==='m'?N.wake+20:a.w==='f'?N.wake+35:a.w==='d'?775:a.w==='a'?(b?b[1]+way():945):N.end-75;
   if(b&&ATSCHOOL.concat('strasse').includes(r2)&&!(r2==='licht'&&FITS.licht(k)))o.at=775;if(AT[r2])o.at=AT[r2](N);if(r2==='fremd'&&!b&&trip(k)){o.at=trip(k)[0]-20;o.fix=1}return o}
  if(t==='all'){const a=PL.DO[r2]||PL.DO.lesen;o.ty=r2 in PL.DO?r2:'lesen';o.t=a.t;o.min=o.short||block(k)?a.s0||a.min:a.min;o.at=o.ty==='lesen'?Math.floor((night(k).end-30-o.min)/15)*15:block(k)&&o.ty!=='serie'?0:(!block(k)&&a.free)||a.at||0;o.sub=PL.KURZ[o.ty];return o}
+ if(r2==='v'){o.ty='verb';o.n=Math.max(0,diff('2026-12-23',k));o.min=s?10:15;o.t='Englisch: Verben konjugieren';o.sub=vbT(o.n).map(z=>z.n).join(' und ');if(!block(k))o.at=690;return o}
  if(r2&&!block(k))o.at=t==='eng'?810:t==='bm'?840:930; /* zweiter Block am Nachmittag: mit Abstand bleibt mehr hängen */
  if(t==='fit'){const w=PL.FITSEQ[n%4],easy=Math.floor(n/4)%6===5;o.ty=w;o.min=s?25:60;
   const C2=Math.floor(n/4),fb=[0,1,2,3,4,5,6].filter(i=>sporty(add(monday(k),i))).length;if(w==='C')o.ty=fb>1?'D':C2%2?'E':'C'; /* mit Fussball in der Woche reicht das Laufen dort */
   /* Der Plan sagt nur, wann. Was er trainiert, entscheidet er selbst; o.ty ist bloss der Vorschlag im Player. */
   o.t='Training';o.sub='du entscheidest, was';if(easy)o.easy=1}
  if(t==='eng'){const d=dateOf('eng'),near=d&&diff(k,d)<=45,seq=SEQ[near?'near':'eng'];
-  o.ty=s?'q':seq[n%seq.length];o.min=s?10:{lek:20,teil:30,q:20,dict:15,write:50,speak:15,mock:45}[o.ty];if(o.ty==='write')o.i=ord(seq,n,'write')%PL.WRITE.length;if(o.ty==='teil')o.i=ord(seq,n,'teil')%PL.EXAM.length;
+  o.ty=s?'q':seq[n%seq.length];o.min=s?10:{lek:30,teil:30,q:20,dict:15,write:50,speak:15,mock:45}[o.ty];if(o.ty==='write')o.i=ord(seq,n,'write')%PL.WRITE.length;if(o.ty==='teil')o.i=ord(seq,n,'teil')%PL.EXAM.length;
   o.t={q:'Englisch: Grammatik wiederholen',teil:'Englisch: '+(PL.EXAM[o.i||0][0].y==='h'?'Hörtext':'Lesetext')+' und Lückentext',dict:'Englisch: Hören und schreiben',write:'Englisch: '+PL.WRITE[o.i||0][0]+' schreiben',speak:'Englisch: Sprechen üben',mock:'Englisch: Probeprüfung, ein Teil'}[o.ty];if(o.ty==='lek')setLek(o,lekAt('eng',0))}
  if(t==='auto'){const les=C.eventsOn(k).some(x=>LESSON.test(x.t));o.ty=les?'log':s?'cmd':['cmd','q','cmd'][n%3];o.min=les?5:15;o.t={log:'Fahrstunde auswerten',cmd:'Fahrprüfung im Kopf durchfahren',q:'Fahrprüfung: schwierige Situationen'}[o.ty]}
  if(t==='bm'){const e=examFor(k);if(e&&!(r2&&diff(k,e.date)===1)){const d=diff(k,e.date);o.ty=r2?'abruf':d===1?'letzt':d===2?'probe':d>=5?'neu':'abruf';o.ex=e.t.slice(0,60);o.min=s?20:d===2?45:35;o.t=o.ex+': '+PL.LEARN[o.ty].t;o.sub=d===1?'morgen ist es so weit':'in '+pl(d,'Tag','Tagen')}
   else{const sq=SEQ.bm;o.ty=s?'q':sq[n%sq.length];o.min=s?10:{q:15,lek:20,fall:25}[o.ty];o.i=ord(sq,n,'fall')%PL.FALL.length;const f=PL.FALL[o.i];o.t={q:'Matura-Karten: '+['Wirtschaft und Recht','Geschichte','Deutsch'][Math.floor(n/2)%3]+' zuerst',fall:'Matura, '+f[0]+': '+f[1]}[o.ty];if(o.ty==='lek')setLek(o,lekAt('bm',0))}}
  if(t==='geld'){const l=cfg('geld').way==='job'?PL.JOB:PL.BIZ,i=bizAt(n);o.ty='biz';o.i=i;o.min=s?15:((cfg('geld').way==='job'?PL.JOBM:PL.BIZM)[i]||30);o.t='Einkommen: '+l[i][0]}
  /* Viel freie Zeit: Einheiten dürfen länger sein */
- o.sub=o.sub||PL.KURZ[t+'.'+o.ty];const bl=block(k);if(!s&&(!bl||bl[1]<=840)){const m={'eng.lek':[30,18],'bm.lek':[30,12],'eng.q':[25,17],'bm.q':[20,14],'auto.q':[20,14],'auto.cmd':[20,9]}[t+'.'+o.ty];if(m){o.min=m[0];if(m[1])o.cards=m[1]}}
+ o.sub=o.sub||PL.KURZ[t+'.'+o.ty];const bl=block(k);if(!s&&(!bl||bl[1]<=840)){const m={'bm.lek':[30,12],'eng.q':[25,17],'bm.q':[20,14],'auto.q':[20,14],'auto.cmd':[20,9]}[t+'.'+o.ty];if(m){o.min=m[0];if(m[1])o.cards=m[1]}}
  return o}
 /* ---------- Lernweg: fertige Lektionen (lektion.js) in fester Reihenfolge ----------
    learn.x.lek[Schlüssel] = Tag, an dem die Lektion fertig wurde. Schlüssel: «e.tense» oder «b.w1». */
 const SEQ={near:['lek','teil','lek','dict','lek','write','q','lek','teil','speak','lek','mock'],eng:['lek','q','dict','lek','write','teil','lek','speak','q','mock'],bm:['lek','fall','lek','q']};
 const ord=(sq,n,ty)=>{let c=0;for(let i=0;i<n;i++)if(sq[i%sq.length]===ty)c++;return c}; /* der wievielte Block dieser Art ist es? */
-const LEK={eng:()=>PL.ENP.map(k=>({id:'e.'+k,k,t:PL.EN[k].n,l:PL.ENL[k],own:c=>c.g===k})),bm:()=>PL.BML.map(o=>({id:'b.'+o.id,k:o.id,f:o.f,t:o.t,l:o.l,re:o.k,own:c=>c.g===o.f&&o.c.includes(+c.id.split('.')[2])}))};
+const LEK={eng:()=>PL.ENP.map(k=>({id:'e2.'+k,k,t:PL.EN[k].n,l:PL.ENL[k],own:c=>c.g===k})),bm:()=>PL.BML.map(o=>({id:'b.'+o.id,k:o.id,f:o.f,t:o.t,l:o.l,re:o.k,own:c=>c.g===o.f&&o.c.includes(+c.id.split('.')[2])}))};
 const lekOf=id=>LEK[id[0]==='e'?'eng':'bm']().find(l=>l.id===id),lekD=id=>(X().lek||{})[id];
 const openL=t=>LEK[t]().filter(l=>!lekD(l.id));
 /* Zuerst alle offenen Lektionen der Reihe nach, danach von vorn die, die am längsten her sind */
 const lekAt=(t,i)=>{const a=openL(t),d=LEK[t]().filter(l=>lekD(l.id)).sort((x,y)=>lekD(x.id)<lekD(y.id)?-1:1),l=a.concat(d);return l[i%l.length]};
 /* Lektionen verteilen, wenn die Uhrzeiten stehen: So stimmt die Reihenfolge, auch wenn ein Block gekürzt wird oder du eine Lektion von Hand machst */
 const deal=(L,c)=>{L.forEach(o=>{if(o.ty==='lek')setLek(o,lekAt(o.tr,c[o.tr]=c[o.tr]==null?0:c[o.tr]+1))});return L};
-function setLek(o,l){const all=LEK[o.tr]();o.lk=l.id;o.t=(o.tr==='eng'?'Englisch: ':'Matura: ')+l.t;o.sub='Lektion '+(all.findIndex(x=>x.id===l.id)+1)+' von '+all.length+(lekD(l.id)?', zum Auffrischen':', alles ist drin');return o}
+function setLek(o,l){const all=LEK[o.tr]();o.lk=l.id;o.t=(o.tr==='eng'?'Englisch: ':'Matura: ')+l.t;o.sub='Lektion '+(all.findIndex(x=>x.id===l.id)+1)+' von '+all.length+(lekD(l.id)?', zum Auffrischen':o.tr==='eng'?', auf Prüfungsniveau':', alles ist drin');return o}
 const bizAt=n=>{const l=cfg('geld').way==='job'?PL.JOB:PL.BIZ,m=n+(cfg('geld').st||0);return m<l.length?m:l.length-3+(m-l.length)%3};
 
 /* ---------- Freie Zeit suchen und Uhrzeiten setzen ---------- */
@@ -202,14 +204,14 @@ function meals(k){
  if(night(k).nap){const n=[810,840,780,855].find(m=>!hits(all,m,m+20));if(n!=null)out.push([n,n+20,'Powernap, Wecker auf 20 Minuten'])}
  return out}
 /* trim: was neu geplant ist und nicht mehr passt, kommt gekürzt oder gar nicht */
-const QUIET=['q','lek','fall','biz','neu','abruf','probe','letzt','frei','write']; /* das geht auch in einer Zwischenstunde */
+const QUIET=['q','lek','verb','fall','biz','neu','abruf','probe','letzt','frei','write']; /* das geht auch in einer Zwischenstunde */
 const wOf=o=>{const p=o.id.split(':');return p[1]+(p[3]?':'+p[3]:'')};
 function layout(k,list,from,trim){
  const S=slots(k),b=block(k),N=night(k),end=Math.min(N.end-30,1380),eat=meals(k),busy=eat.map(m=>[m[0],m[1]]),lun=eat.find(m=>m[2]==='Mittagessen'),mv=X().mv||{};
  if(S){busy.push([S[0][0]-way()-15,S[0][0]]); /* vor der Schule ist Platz bis zum Schulweg */S.forEach((s,i)=>busy.push([s[0]-10,s[1]+(i===S.length-1?way():5)]))}
  evs(k).forEach(e=>busy.push([e[0]-(near0(e[2])?5:30),e[1]+(LESSON.test(e[2].t)?15:near0(e[2])?5:30)]));
  C.todosOn(k).filter(x=>x.time&&!x.done).forEach(x=>{const m=mins(x.time);busy.push([m,m+45])});
- const start=Math.max(N.wake+(b?30:45),from||0),gap=15,ord=b?['fit','auto','eng','bm','geld']:['eng','fit','bm','auto','geld'],rank=o=>o.tr==='all'?9:mv[o.id]?-2:o.ex&&o.ty!=='neu'?-1:ord.indexOf(o.tr)+(/:2$/.test(o.id)?5:0);
+ const start=Math.max(N.wake+(b?30:45),from||0),gap=15,ord=b?['fit','auto','eng','bm','geld']:['eng','fit','bm','auto','geld'],rank=o=>o.tr==='all'?9:o.ty==='verb'?1.5:mv[o.id]?-2:o.ex&&o.ty!=='neu'?-1:ord.indexOf(o.tr)+(/:2$/.test(o.id)?5:0);
  const taken=busy.slice(),hard=busy.slice(),les=evs(k).find(e=>LESSON.test(e[2].t));
  const fest=evs(k).find(e=>e[1]>=1260&&e[1]-e[0]>=120); /* nach einem langen Abend kommt höchstens noch Lesen */
  const small=list.filter(o=>o.mini),big=list.filter(o=>!o.mini);
@@ -268,13 +270,13 @@ const fixed=k=>{const E=evs(k);return {te:E.map(e=>({t:e[2].t.slice(0,60),a:e[0]
 const daySum=(k,fix)=>{const P=fix?[]:planOn(k),S=slots(k);return [S?'Schule '+hm(S[0][0])+' bis '+hm(S[S.length-1][1]):holiday(k)?'Ferien':'frei'].concat(C.eventsOn(k).concat(P.filter(p=>p.tr!=='all')).sort((a,b)=>(a.time||'')<(b.time||'')?-1:1).map(x=>(x.time?x.time+' ':'')+x.t))};
 
 /* Heute steht fest, Verpasstes rückt am selben Tag nach hinten. Alte Tage bleiben, wie sie waren: nichts stapelt sich. */
-const sig=k=>JSON.stringify([C.eventsOn(k).map(x=>x.t+x.time+(x.to||'')),X().mv,X().sk,C.todosOn(k).filter(x=>x.time).map(x=>x.time),low(k),X().cfgu||0,slots(k),X().off||{},night(k)]);
+const sig=k=>JSON.stringify([24,C.eventsOn(k).map(x=>x.t+x.time+(x.to||'')),X().mv,X().sk,C.todosOn(k).filter(x=>x.time).map(x=>x.time),low(k),X().cfgu||0,slots(k),X().off||{},night(k)]);
 function today(){
  const r=C.day(TODAY);if(r.off)return [];
  const s=sig(TODAY),old=r.plan||[];
  if(!r.plan||r.psig!==s){
   const keep=old.filter(o=>r.done[o.id]||o.xt),have=keep.map(o=>o.id),skip=r.skip||{},n={};
-  const fresh=want(TODAY).filter(w=>!have.includes(uid(w,TODAY))&&!skip[uid(w,TODAY)]).map(w=>{const t=w.split(':')[0];n[t]=n[t]==null?count(t):n[t]+1;return make(w,TODAY,n[t])});
+  const fresh=want(TODAY).filter(w=>!have.includes(uid(w,TODAY))&&!skip[uid(w,TODAY)]).map(w=>{const t=w.split(':')[0];if(w!=='eng:v')n[t]=n[t]==null?count(t):n[t]+1;return make(w,TODAY,n[t])});
   r.plan=keep.concat(layout(TODAY,fresh,nowM()>night(TODAY).wake+75?nowM()+5:0,!old.length).filter(o=>o.time||old.some(x=>x.id===o.id)));r.psig=s} /* was neu dazukommt und heute nicht mehr passt, fällt weg */
  const mi=o=>o.mini&&!r.done[o.id],open=r.plan.filter(o=>!r.done[o.id]&&!o.mini); /* Kleines rückt nicht nach, es kommt morgen wieder */
  if(open.some(o=>o.time&&mins(o.time)+45<nowM())){const o=layout(TODAY,open,nowM()+5);r.plan=r.plan.filter(x=>r.done[x.id]||mi(x)).concat(o)}
@@ -287,14 +289,17 @@ function planOn(k){
  const t=today();if(k===TODAY)return t;
  if(diff(TODAY,k)>28)return [];
  const s=JSON.stringify([C.DB().learn.u,C.DB().profile.u,(C.rec(TODAY)||{}).u,X().cfgu]);if(s!==ck){ck=s;cache={}}
- if(!cache.n){cache.n={};TK.forEach(t2=>{const td=C.rec(TODAY);cache.n[t2]=count(t2)+t.filter(o=>o.tr===t2&&!o.xt&&!td.done[o.id]).length});cache.l={};['eng','bm'].forEach(t2=>{const c=t.filter(o=>o.tr===t2&&o.ty==='lek'&&!o.xt&&!C.rec(TODAY).done[o.id]).length;if(c)cache.l[t2]=c-1});cache.to=TODAY}
- while(cache.to<k){const d=cache.to=add(cache.to,1);cache[d]=deal(layout(d,want(d).map(w=>make(w,d,w[0]==='a'&&w.startsWith('all')?0:cache.n[w.split(':')[0]]++)),0,1),cache.l)}
+ if(!cache.n){cache.n={};TK.forEach(t2=>{const td=C.rec(TODAY);cache.n[t2]=count(t2)+t.filter(o=>o.tr===t2&&o.ty!=='verb'&&!o.xt&&!td.done[o.id]).length});cache.l={};['eng','bm'].forEach(t2=>{const c=t.filter(o=>o.tr===t2&&o.ty==='lek'&&!o.xt&&!C.rec(TODAY).done[o.id]).length;if(c)cache.l[t2]=c-1});cache.to=TODAY}
+ while(cache.to<k){const d=cache.to=add(cache.to,1);cache[d]=deal(layout(d,want(d).map(w=>make(w,d,w.startsWith('all')||w==='eng:v'?0:cache.n[w.split(':')[0]]++)),0,1),cache.l)}
  return cache[k]||[]}
 const find=id=>{const p=String(id).split(':'),o=(C.rec(p[2]).plan||[]).find(x=>x.id===id)||(p[2]>TODAY?planOn(p[2]).find(x=>x.id===id):null);return o?Object.assign({k:'plan'},o):TR[p[1]]?{id,k:'plan',tr:p[1],t:TR[p[1]].n,area:TR[p[1]].a,min:20,ty:'q',n:0}:null};
 const next=()=>today().filter(o=>!C.rec(TODAY).done[o.id]&&!(o.mini&&(!o.time||mins(o.time)+45<nowM())))[0];
 
 /* ---------- Karten: was falsch war, kommt morgen wieder, was sitzt, nach 3, 7 und 21 Tagen ---------- */
-const DECK={eng:()=>Object.entries(PL.EN).flatMap(([k,t])=>t.q.map((q,i)=>({id:'e.'+k+'.'+i,q,g:k,n:t.n,r:t.r}))),auto:()=>PL.AUTO.q.map((q,i)=>({id:'a.'+i,q,g:'a',n:PL.AUTO.n,r:PL.AUTO.r})),bm:()=>Object.entries(PL.BM).flatMap(([k,t])=>t.q.map((q,i)=>({id:'b.'+k+'.'+i,q,g:k,n:t.n,r:t.r})))};
+/* Aufgaben aus kurs.js: Auswahl ohne 'm' am Anfang, Umformungen (Part 4) als 'k'. Übungen aus den Schritten zählen erst mit, wenn du sie einmal gesehen hast */
+const kq=q=>typeof q[2]==='number'?['m',...q]:q;
+const KC=k=>{const o=PL.KURS[k],n=PL.EN[k].n,c=(id,q,e)=>Object.assign({id:'k.'+k+'.'+id,q:kq(q),g:k,n,r:''},e);return {p:o.p.map((q,i)=>c('p'+i,q,{pre:i})),k:o.k.map((q,i)=>c('k'+i,['k',...q],{ex:1})),u:o.u.map((q,i)=>c('u'+i,q,{opt:1})),s:o.s.map((s,j)=>s.x.map((q,i)=>c('s'+j+'.'+i,q,{opt:1})))}};
+const DECK={eng:()=>PL.ENP.flatMap(k=>{const c=KC(k),q=Q();return c.k.concat(c.p,c.u,c.s.flat()).filter(x=>!x.opt||q[x.id])}).map(c=>Object.assign(c,{pre:null,ex:0})).concat(Object.entries(PL.EN).flatMap(([k,t])=>t.q.map((q,i)=>({id:'e.'+k+'.'+i,q,g:k,n:t.n,r:t.r})))),auto:()=>PL.AUTO.q.map((q,i)=>({id:'a.'+i,q,g:'a',n:PL.AUTO.n,r:PL.AUTO.r})),bm:()=>Object.entries(PL.BM).flatMap(([k,t])=>t.q.map((q,i)=>({id:'b.'+k+'.'+i,q,g:k,n:t.n,r:t.r})))};
 const Q=()=>X().q=X().q||{};
 function pick(t,n){const all=DECK[t](),q=Q(),due=all.filter(c=>q[c.id]&&q[c.id][1]<=TODAY).sort((a,b)=>q[a.id][0]-q[b.id][0]).slice(0,Math.ceil(n*.6)),out=due.slice();
  const wait=t==='auto'?[]:openL(t),nu=all.filter(c=>!q[c.id]&&!(t==='bm'&&wait.some(l=>l.own(c))));if(t==='eng')nu.sort((a,b)=>wait.some(l=>l.own(a))-wait.some(l=>l.own(b)));if(t==='bm'){const g=Object.keys(PL.BM),st=count('bm')%g.length;nu.sort((a,b)=>(g.indexOf(a.g)-st+9)%3-(g.indexOf(b.g)-st+9)%3)}
@@ -338,8 +343,10 @@ const stopT=()=>{clearInterval(tm);tm=null};
 function beep(){try{const a=beep.a=beep.a||new (window.AudioContext||window.webkitAudioContext)();[0,.22].forEach(t=>{const o=a.createOscillator(),g=a.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g).connect(a.destination);o.start(a.currentTime+t);o.stop(a.currentTime+t+.14)})}catch(e){}if(navigator.vibrate)navigator.vibrate([200,100,200])}
 function say(t,l,r){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=l;u.rate=r||1;const v=speechSynthesis.getVoices().find(x=>x.lang.replace('_','-')===l);if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}}
 function start(id){
- const o=find(id);if(!o)return;const F=[];
+ const o=find(id);if(!o)return;const F=[],old=lpGet(o);
  if(o.tr==='fit')F.push({y:'frei',sec:o.min*60});
+ else if(o.ty==='verb')F.push(...verbs(o));
+ else if(o.ty==='lek'&&o.tr==='eng')F.push(...kurs(lekOf(o.lk).k));
  else if(o.ty==='lek'){const l=lekOf(o.lk),all=DECK[o.tr](),mine=all.filter(l.own).map(c=>Object.assign({},c,{r:'',n:l.t})),q=Q();F.push(...lesson(l));mine.slice(0,10).forEach(c=>F.push({y:'card',c}));
   /* dazu, was aus früheren Lektionen heute fällig ist */
   all.filter(c=>!l.own(c)&&q[c.id]&&q[c.id][1]<=TODAY).sort((a,b)=>q[a.id][0]-q[b.id][0]).slice(0,Math.max(4,(o.cards||0)-mine.length)).forEach(c=>F.push({y:'card',c}))}
@@ -355,14 +362,54 @@ function start(id){
  else if(o.ty==='fall'){[0].concat(o.min>=25?[1]:[]).forEach(j=>{const f=PL.FALL[(o.i+j*5)%PL.FALL.length];F.push({y:'step',t:f[1],b:f[2]+' Löse es zuerst selbst, auf Papier oder am PC.',sec:600},{y:'step',t:'Vergleichen: '+f[1],b:'Was hattest du, was hat gefehlt?',l:f[3]})})}
  else if(o.tr==='bm'){/* Passt eine fertige Lektion zur Prüfung, kommt sie zuerst */const les=o.ex?LEK.bm().filter(l=>l.re.test(o.ex)).slice(0,2):[];if(les.length&&o.ty!=='letzt'){const all=DECK.bm();les.forEach(l=>{if(o.ty==='neu')F.push(...lesson(l));all.filter(l.own).forEach(c=>F.push({y:'card',c:Object.assign({},c,{r:'',n:l.t})}))})}const L=PL.LEARN[o.ty]||PL.LEARN.frei,m=Math.round(o.min/L.s.length);L.s.forEach((x,i)=>F.push({y:'step',t:x,b:i?'':o.ex?'Thema: '+o.ex:'Nimm das Fach, in dem als Nächstes eine Prüfung kommt.',sec:m*60,opt:1}))}
  else{const l=(cfg('geld').way==='job'?PL.JOB:PL.BIZ)[o.i||0];l[1].forEach((x,i)=>F.push({y:'step',t:x,b:'',copy:cfg('geld').way!=='job'&&i===0&&PL.TEXTE[o.i]}))}
- S={o,F,i:0,at:Date.now(),ok:0,all:0};const b=box();b.hidden=false;document.body.style.overflow='hidden';
+ S={o,F,i:0,at:Date.now(),ok:0,all:0,ex:[0,0]};if(old){Object.assign(S,old,{at:Date.now()-old.ms});C.toast('Weiter, wo du aufgehört hast.')}const b=box();b.hidden=false;document.body.style.overflow='hidden';
  try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>{if(S)wl=w;else w.release()}).catch(()=>{})}catch(e){}
  draw()}
+/* Angefangene Lektion merken: Schliesst du die App mittendrin, geht es dort weiter */
+const lpKey=o=>['lek','teil','verb'].includes(o.ty)?o.ty+':'+(o.lk||(o.ty==='teil'?o.i:o.n)):null;
+const lpGet=o=>{try{const x=JSON.parse(localStorage.getItem('selbst-lp')||'null');return x&&lpKey(o)&&x.k===lpKey(o)&&diff(x.d,TODAY)<=7?x.s:null}catch(e){return null}};
+const lpPut=()=>{try{const k=lpKey(S.o);if(k&&S.i&&S.F[S.i])localStorage.setItem('selbst-lp',JSON.stringify({k,d:TODAY,s:{F:S.F,i:S.F[S.i].ans?S.i+1:S.i,ok:S.ok,all:S.all,ex:S.ex,ms:Date.now()-S.at}}))}catch(e){}};
+const lpDel=o=>{try{const x=JSON.parse(localStorage.getItem('selbst-lp')||'null');if(x&&x.k===lpKey(o))localStorage.removeItem('selbst-lp')}catch(e){}};
+/* Englisch-Lektion: zuerst einstufen, dann nur üben, was fehlt, danach Aufgaben wie an der Prüfung */
+const crd=c=>({y:'card',c});
+function kurs(k){const c=KC(k),K=PL.KURS[k];
+ return [{y:'step',t:'Zuerst vier Fragen',b:'Sie sind so schwierig wie an der Prüfung. Raten ist okay. Danach überspringt die App alles, was du schon kannst.'},...c.p.map(crd),{y:'plan',k},
+  {y:'step',t:'Part 4: Sätze umformen',b:'Acht Aufgaben wie an der Prüfung.',l:['Der zweite Satz muss dasselbe bedeuten wie der erste.','Benutze das Wort in Grossbuchstaben und verändere es nicht.','Schreib 2 bis 5 Wörter in die Lücke. Kurzformen wie don’t zählen als zwei.']},...c.k.map(crd),...part(K.c),
+  ...(K.o?[{y:'own',b:K.o[0],x:K.o[1]}]:[])]}
+/* Nach der Einstufung: Schritte einfügen, die gefehlt haben */
+function planK(k){const K=PL.KURS[k],c=KC(k),bad=K.s.map((s,i)=>i).filter(i=>S.F.some(f=>f.c&&f.c.pre===i&&f.res===0)),F=[];
+ bad.forEach(i=>{F.push({y:'teach',s:K.s[i]},...c.s[i].map(crd),crd(Object.assign({},c.p[i],{pre:null})))});
+ if(bad.length)F.push(...c.u.map(crd));return {bad,F}}
+/* ---------- Verben ---------- */
+const vbT=n=>[PL.ZT[2*n%PL.ZT.length],PL.ZT[(2*n+1)%PL.ZT.length]];
+const VR=v=>PL.IR.find(x=>x[0]===v),dbl=['swim','run','stop','plan'];
+const v3=v=>/[^aeiou]y$/.test(v)?v.slice(0,-1)+'ies':/(s|sh|ch|x|o)$/.test(v)?v+'es':v+'s',vi=v=>v==='lie'?'lying':dbl.includes(v)?v+v.slice(-1)+'ing':/[^e]e$/.test(v)?v.slice(0,-1)+'ing':v+'ing';
+const vp=(v,i)=>{const r=VR(v);return r?r[i].split('/'):[/[^aeiou]y$/.test(v)?v.slice(0,-1)+'ied':dbl.includes(v)?v+v.slice(-1)+'ed':/e$/.test(v)?v+'d':v+'ed']};
+/* Alle Formen einer Zeit. p: Person, m: '+' Aussage, '-' Verneinung, '?' Frage */
+function conj(z,v,p,m){
+ const h=['He','She','Tom'].includes(p),be=p==='I'?'am':h?'is':'are',was=p==='I'||h?'was':'were',has=h?'has':'have',s=p==='I'?'I':p==='Tom'?'Tom':p.toLowerCase();
+ const [a,r]={ps:['',[h?v3(v):v]],pa:['',vp(v,1)],pc:[be,[vi(v)]],pac:[was,[vi(v)]],pp:[has,vp(v,2)],ppc:[has,['been '+vi(v)]],pap:['had',vp(v,2)],papc:['had',['been '+vi(v)]],fu:['will',[v]],go:[be,['going to '+v]],fc:['will',['be '+vi(v)]],fp:['will',vp(v,2).map(x=>'have '+x)],co:['would',[v]],cp:['would',vp(v,2).map(x=>'have '+x)]}[z];
+ if(!a){const d=z==='pa'?'did':h?'does':'do';return m==='+'?r:[m==='-'?d+' not '+v:d+' '+s+' '+v]}
+ return r.map(x=>m==='+'?a+' '+x:m==='-'?a+' not '+x:a+' '+s+' '+x)}
+const LONG=['write','drive','swim','build','study','wear','teach','run','carry','read','plan','sing'],DONEV=['write','build','read','do','plan','choose','sell','pay','bring'];
+function zCards(z,n,cnt){const l=PL.TV.filter(v=>['ppc','papc','pac','fc'].includes(z.k)?LONG.includes(v[0]):['fp','pap'].includes(z.k)?DONEV.includes(v[0]):true),P=['She','They','I','Tom','We','He','You'],M=['+','-','?','+','?','-'];
+ return Array.from({length:cnt},(_,i)=>{const v=l[(n*5+i*3+z.k.length)%l.length],p=P[(n+i)%P.length],m=M[i%6],a=conj(z.k,v[0],p,m),lo=p==='I'||p==='Tom'?p:p.toLowerCase();
+  const txt=m==='?'?'___ ('+lo+' / '+v[0]+') '+v[1]+' '+z.z+'?':p+' ___ ('+(m==='-'?'not / ':'')+v[0]+') '+v[1]+' '+z.z+'.';
+  return crd({g:'z',n:z.n+(m==='?'?', Frage':m==='-'?', Verneinung':''),r:'',q:['t',txt,a,z.n+': '+z.m+(/\.$/.test(z.m)?'':'.')]})})}
+/* Fällige und neue Verbformen oder Sätze, nie zweimal in derselben Einheit */
+function vPick(kind,n){const q=Q(),used=new Set((S&&S.F||[]).map(f=>f.c&&f.c.id)),all=(kind==='f'?PL.IR.map((v,i)=>({i:i*37%PL.IR.length,id:'v.'+v[0],g:'v',n:'Unregelmässige Verben',r:'',q:['t',v[0]+' ('+v[3]+'): 2. und 3. Form?',v[1].split('/').flatMap(a=>v[2].split('/').map(b=>a+', '+b)).concat(v[0]==='be'?['was were, been']:[]),v[0]+', '+v[1]+', '+v[2]+'.']})):PL.VS.map((s,i)=>({i:i*11%PL.VS.length,id:'v.s'+i,g:'vs',n:'Welche Zeit?',r:'',q:['t',s[0],s[1],s[2]]}))).filter(c=>!used.has(c.id));
+ const o=c=>!q[c.id]?1e6+c.i:q[c.id][1]<=TODAY?q[c.id][0]:2e6+diff('2026-01-01',q[c.id][1]);return all.sort((a,b)=>o(a)-o(b)).slice(0,n).map(crd)}
+function verbs(o){const F=vPick('f',o.short?5:8);vbT(o.n).slice(0,o.short?1:2).forEach(z=>F.push({y:'zeit',z,n:o.n},...zCards(z,o.n,o.short?5:6)));return F.concat(vPick('s',o.short?4:8))}
+/* Ist die geplante Zeit noch nicht um, geht es mit passenden Aufgaben weiter */
+const spent=()=>Math.round((Date.now()-S.at)/6e4),FILL=['lek','teil','q','verb','dict'];
+function refill(){const o=S.o,used=new Set(S.F.map(f=>f.c&&f.c.id));if(o.ty==='verb'){const r=S.rd=(S.rd||0)+1,z=vbT(o.n+r)[r%2];return [{y:'zeit',z,n:o.n+r},...zCards(z,o.n+r,5),...vPick('f',5),...vPick('s',4)]}
+ return pick(o.tr,used.size+12).filter(c=>!used.has(c.id)).slice(0,8).map(crd)}
 /* Eine Lektion: erklären, aus dem Kopf wiederholen, dann kommen die Fragen */
 const lesson=l=>[{y:'step',t:l.t,b:'Lies es langsam und sag jeden Punkt in deinen Worten.',l:l.l},{y:'step',t:'Jetzt ohne Nachschauen',b:'Sag laut oder schreib auf, was du von «'+l.t+'» noch weisst. Lücken sind normal. Danach kommen Fragen mit Lösungen.',sec:90}];
 /* Ein Prüfungsteil: Text lesen oder hören, dann Fragen dazu. Beim Lückentext steht jede Lücke in ihrem Satz, gelöste Lücken sind gefüllt */
+const q0=e=>{e.q=e.q.map(q=>Array.isArray(q[1])?['m',...q]:q)};
 function part(e){
- const F=[],card=(q,o)=>({y:'card',c:Object.assign({g:'x',n:e.t,r:'',q},o)});
+ const F=[],card=(q,o)=>({y:'card',c:Object.assign({g:'x',n:e.t,r:'',ex:1,q:Array.isArray(q[1])?['m',...q]:q},o)});q0(e);
  if(e.y==='h'){F.push({y:'hear',e});e.q.forEach(q=>F.push(card(q,{hr:e.x})));F.push({y:'text',t:'Zum Nachlesen',b:'Das hast du gehört. Such die Stellen, die du nicht verstanden hast.',x:e.x});return F}
  F.push({y:'text',t:e.t,b:e.y==='c'?'Lies zuerst alles durch. Danach füllst du Lücke für Lücke.':'Lies den Text einmal ganz. Danach kommen Fragen, den Text kannst du dabei wieder öffnen.',x:e.x});
  let x=e.x;e.q.forEach((q,i)=>{if(e.y!=='c')return F.push(card(q,{tx:e.x}));
@@ -373,10 +420,17 @@ const paras=x=>'<div class="txt" lang="en">'+x.split('\n\n').map(p=>'<p>'+esc(p)
 /* Längere Texte Satz für Satz vorlesen, sonst bricht das iPhone mitten im Text ab */
 function readOut(x,r){try{speechSynthesis.cancel();const v=speechSynthesis.getVoices().find(v=>v.lang.replace('_','-')==='en-GB');(x.match(/[^.!?]+[.!?]+[”"]?/g)||[x]).forEach(s=>{const u=new SpeechSynthesisUtterance(s.trim());u.lang='en-GB';u.rate=r;if(v)u.voice=v;speechSynthesis.speak(u)})}catch(e){}}
 const shuffled=(a,seed)=>a.map((x,i)=>[x,(i*7+seed*13)%11+i/10]).sort((x,y)=>x[1]-y[1]).map(x=>x[0]);
-const shell=(body,foot)=>{box().innerHTML='<div class="ivin"><div class="ivbar"><button class="back" data-act="plX" aria-label="Schliessen">'+ic('x')+'</button><div class="ivtitle"><small>'+esc(TR[S.o.tr].n)+'</small>'+esc(S.o.t)+'</div><span style="width:44px"></span></div><div class="ivprog"><i style="width:'+Math.round(S.i/S.F.length*100)+'%"></i></div><div class="ivbody" id="plB">'+body+(S.i===0&&S.o.tr!=='fit'&&PL.ERKL[eKey(S.o)]?'<details class="note why"><summary>Was ist gemeint, und warum?</summary>'+explain(S.o)+'</details>':'')+'</div><div class="ivfoot">'+foot+'</div></div>'};
+const shell=(body,foot)=>{box().innerHTML='<div class="ivin"><div class="ivbar"><button class="back" data-act="plX" aria-label="Schliessen">'+ic('x')+'</button><div class="ivtitle"><small>'+esc(TR[S.o.tr].n)+(FILL.includes(S.o.ty)?', '+Math.min(spent(),S.o.min)+' von '+S.o.min+' Min.':'')+'</small>'+esc(S.o.t)+'</div><span style="width:44px"></span></div><div class="ivprog"><i style="width:'+Math.round(S.i/S.F.length*100)+'%"></i></div><div class="ivbody" id="plB">'+body+(S.i===0&&S.o.tr!=='fit'&&PL.ERKL[eKey(S.o)]?'<details class="note why"><summary>Was ist gemeint, und warum?</summary>'+explain(S.o)+'</details>':'')+'</div><div class="ivfoot">'+foot+'</div></div>'};
 const nxt=(l,a)=>'<button class="btn pri wide" data-act="'+(a||'plN')+'">'+(l||'Weiter')+'</button>';
 function draw(){
- stopT();if(rec&&rec.state==='recording')rec.stop();try{speechSynthesis.cancel()}catch(e){}const f=S.F[S.i];if(!f)return end();
+ stopT();if(rec&&rec.state==='recording')rec.stop();try{speechSynthesis.cancel()}catch(e){}let f=S.F[S.i];
+ if(!f){if(FILL.includes(S.o.ty)&&!S.stop&&S.o.tr!=='fit'&&spent()<S.o.min-2)f={y:'more'};else return end()}
+ if(f.y==='more'){const n=S.o.min-spent();shell('<h2 class="plh">Du hast noch '+n+' Minuten.</h2><p class="plb">'+(S.ex[1]?'Bei den Prüfungsaufgaben hattest du '+S.ex[0]+' von '+S.ex[1]+' richtig. ':'')+'Jetzt kommen Aufgaben, die du noch nicht kannst oder die heute zum Wiederholen dran sind.</p>',nxt('Weiter üben','plMore')+'<button class="linkbtn" data-act="plStop">Für heute reicht es</button>');return}
+ if(f.y==='plan'){const p=f.pk||(f.pk=planK(f.k)),K=PL.KURS[f.k],good=K.s.filter((s,i)=>!p.bad.includes(i));if(!f.ins){f.ins=1;S.F.splice(S.i+1,0,...p.F)}
+  shell('<h2 class="plh">'+(p.bad.length?'Das üben wir jetzt':'Die Grundlagen sitzen')+'</h2><p class="plb">'+(p.bad.length?'Danach kommen Aufgaben wie an der Prüfung.':'Du gehst direkt zu den Aufgaben wie an der Prüfung.')+'</p>'+(p.bad.length?'<ol class="pll">'+p.bad.map(i=>'<li>'+esc(K.s[i].t)+'</li>').join('')+'</ol>':'')+(good.length?'<details class="note" style="margin-top:16px"><summary>Regeln, die du überspringst</summary>'+good.map(s=>'<p><b>'+esc(s.t)+'.</b> '+esc(s.e)+'</p>').join('')+'</details>':''),nxt());return}
+ if(f.y==='teach'){shell('<h2 class="plh">'+esc(f.s.t)+'</h2><p class="plb ink">'+esc(f.s.e)+'</p><ul class="bsp">'+f.s.b.map(b=>'<li><b lang="en">'+esc(b[0])+'</b><small>'+esc(b[1])+'</small></li>').join('')+'</ul>',nxt('Üben'));return}
+ if(f.y==='zeit'){const z=f.z,v=PL.TV[(f.n*7)%12][0];shell('<p class="ivpre">Zeit für heute</p><h2 class="plh">'+esc(z.n)+'</h2><p class="plb ink">'+esc(z.w)+'</p><ul class="bsp"><li><b>'+esc(z.m)+'</b><small>So wird sie gebildet</small></li><li><b lang="en">'+esc(z.s)+'</b><small>Daran erkennst du sie</small></li></ul><table class="ktab" lang="en"><caption>'+esc(v)+'</caption>'+['I','You','He','They'].map(p=>'<tr><td>'+p+' '+esc(conj(z.k,v,p,'+')[0])+'</td><td>'+p+' '+esc(conj(z.k,v,p,'-')[0])+'</td></tr>').join('')+'<tr><td colspan="2">'+esc(conj(z.k,v,'He','?')[0].replace(/^./,c=>c.toUpperCase()))+'?</td></tr></table>',nxt('Üben'));return}
+ if(f.y==='own'){shell('<h2 class="plh">Jetzt über dich</h2><p class="plb">'+esc(f.b)+'</p><textarea class="ivin1" id="plOw" rows="6" lang="en" aria-label="Deine Sätze" placeholder="Schreib auf Englisch"></textarea><details class="note" style="margin-top:14px"><summary>Beispiel zum Vergleichen</summary><p lang="en">'+esc(f.x)+'</p></details>',nxt());return}
  if(f.y==='text'){shell('<h2 class="plh">'+esc(f.t)+'</h2><p class="plb">'+esc(f.b)+'</p>'+paras(f.x),nxt(S.i===S.F.length-1?'Fertig':'Weiter'));return}
  if(f.y==='hear'){shell('<h2 class="plh">'+esc(f.e.t)+'</h2><p class="plb">Lies zuerst die Fragen. Dann hör den Text zweimal, wie an der Prüfung. Am Schluss kannst du alles nachlesen.</p><ol class="pll" lang="en">'+f.e.q.map(q=>'<li>'+esc(q[1])+'</li>').join('')+'</ol><div class="row" style="margin-top:16px"><button class="btn sp" data-act="plH">'+ic('play')+' Abspielen</button><button class="btn sp" data-act="plH" data-r=".75">Langsam</button></div>',nxt('Zu den Fragen'));return}
  if(f.y==='step'){
@@ -392,34 +446,42 @@ function draw(){
   shell('<p class="plb">Alles auf einen Blick. Mach es in deinem Tempo und tippe am Schluss einmal.</p><ol class="trn">'+g.map(s=>'<li><b>'+(s.n>1?s.n+' × ':'')+esc(s.t)+'</b><small>'+esc(s.b)+(s.n>1&&s.p?' Pause '+pace(s.p)+'.':'')+'</small></li>').join('')+'</ol><button class="btn wide" data-act="plW2">'+ic('clock')+' Lieber Schritt für Schritt mit Timer</button>',
    '<p class="small mute" style="text-align:center">Fertig? Wie war es?</p><div class="tri">'+[['2','Zu leicht'],['1','Passt'],['-1','Zu schwer']].map(x=>'<button class="btn'+(x[0]==='1'?' pri':'')+'" data-act="plE" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>');return}
  if(f.y==='rest'){const n=S.F[S.i+1];shell('<p class="ivpre">Pause</p><div class="num clock" id="plT">'+pace(f.sec)+'</div><p class="plb">Als Nächstes: <b>'+esc(n?n.t:'Fertig')+'</b></p>',nxt('Pause überspringen'));timer(f.sec,()=>{S.i++;draw()});return}
+ if(f.y==='card'&&(f.c.q[0]==='k'||f.c.q[0]==='s')){const c=f.c,q=c.q,k=q[0]==='k';
+  shell('<p class="ivpre">'+esc(c.n)+(k?', Part 4':'')+(f.again?' · nochmals':'')+'</p>'+(k?'<p class="plb ink" lang="en">'+esc(q[1])+'</p><p class="key">'+esc(q[2])+'</p><h2 class="plh k" lang="en">'+gap(q[3])+'</h2>':'<h2 class="plh k">'+esc(q[1])+'</h2>')+'<form data-form="plW"><textarea class="ivin1" name="t" id="plI" rows="2" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="'+(k?'2 bis 5 Wörter für die Lücke':'Ganzer Satz auf Englisch')+'" aria-label="Deine Antwort"></textarea></form><div id="plF" role="status"></div>',nxt('Prüfen','plW')+'<button class="linkbtn" data-act="plNo">Weiss ich nicht</button>');return}
  if(f.y==='card'){const c=f.c,first=!S.F.slice(0,S.i).some(x=>x.c&&x.c.g===c.g),q=c.q,seed=S.i+count(S.o.tr);
   shell('<p class="ivpre">'+esc(c.n)+(f.again?' · nochmals':'')+'</p>'+(c.r&&first&&!f.again?'<details class="note"'+(Q()[c.id]?'':' open')+'><summary>Regel in Kürze</summary>'+esc(c.r)+'</details>':'')+'<h2 class="plh">'+esc(q[1]).replace(/___/g,'<u>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</u>')+'</h2>'
-   +(q[0]==='m'?'<div class="ivopts">'+shuffled(q[2].map((x,i)=>[x,i]),seed).map(x=>'<button class="opt" data-act="plO" data-v="'+x[1]+'">'+esc(x[0])+'</button>').join('')+'</div>':'<form data-form="plW"><input class="ivin1" name="t" id="plI" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Fehlendes Wort" aria-label="Fehlendes Wort"></form>')+'<div id="plF" role="status"></div>'+(c.tx?'<details class="note" style="margin-top:14px"><summary>Text nochmals lesen</summary>'+paras(c.tx)+'</details>':'')+(c.hr?'<button class="linkbtn" data-act="plH">Nochmals hören</button>':''),
-   q[0]==='m'?'<button class="linkbtn" data-act="plO" data-v="-1">Weiss ich nicht</button>':nxt('Prüfen','plW'));return}
+   +(q[0]==='m'?'<div class="ivopts">'+shuffled(q[2].map((x,i)=>[x,i]),seed).map(x=>'<button class="opt" data-act="plO" data-v="'+x[1]+'">'+esc(x[0])+'</button>').join('')+'</div>':'<form data-form="plW"><input class="ivin1" name="t" id="plI" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="'+(c.g==='v'?'zum Beispiel: went, gone':'Deine Antwort')+'" aria-label="Deine Antwort"></form>')+'<div id="plF" role="status"></div>'+(c.tx?'<details class="note" style="margin-top:14px"><summary>Text nochmals lesen</summary>'+paras(c.tx)+'</details>':'')+(c.hr?'<button class="linkbtn" data-act="plH">Nochmals hören</button>':''),
+   q[0]==='m'?'<button class="linkbtn" data-act="plO" data-v="-1">Weiss ich nicht</button>':nxt('Prüfen','plW')+'<button class="linkbtn" data-act="plNo">Weiss ich nicht</button>');return}
  if(f.y==='dict'){shell('<h2 class="plh">Hör zu und schreib den Satz auf.</h2><div class="row" style="margin-bottom:12px"><button class="btn sp" data-act="plS" data-r="1">'+ic('play')+' Abspielen</button><button class="btn sp" data-act="plS" data-r=".7">Langsam</button></div><form data-form="plD"><textarea class="ivin1" name="t" id="plI" rows="3" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Dein Satz"></textarea></form><div id="plF" role="status"></div>',nxt('Prüfen','plD'));return}
  if(f.y==='write'){const t=(X().txt||{})[S.o.id]||'';shell('<h2 class="plh" style="font-size:19px">'+esc(f.w[1])+'</h2><textarea class="ivin1" id="plTx" rows="11" aria-label="Dein Text" placeholder="Schreib hier, 140 bis 190 Wörter">'+esc(t)+'</textarea><div class="row" style="margin-top:8px"><span class="sp mute" id="plWc">0 Wörter</span><b class="num" id="plT" style="font-size:24px">40:00</b></div><button class="btn wide" data-act="plK" style="margin-top:8px">Text für die Korrektur kopieren</button>',nxt());wc();timer(2400,beep);return}
  if(f.y==='cmd'){shell('<p class="ivpre">Der Experte sagt</p><h2 class="plh">«'+esc(f.c[0])+'»</h2><p class="plb">Stell dir die Strasse vor. Sag laut, was du der Reihe nach machst, und bewege Kopf und Hände mit.</p><button class="btn wide" data-act="plS">'+ic('play')+' Ansage hören</button>',nxt('Ablauf zeigen','plV'));say(f.c[0],'de-DE');return}
  if(f.y==='log')shell('<h2 class="plh">Was hat der Fahrlehrer bemängelt?</h2><p class="plb">Antippen, was vorkam. Der Coach übt genau das mit dir, bis es sitzt.</p><div class="chips" id="plG">'+PL.FEHLER.map(x=>'<button data-act="plG">'+esc(x)+'</button>').join('')+'</div><label class="fld">Was war der wichtigste Satz vom Fahrlehrer?<textarea id="plL" rows="2"></textarea></label>',nxt('Speichern','plL'))}
 function timer(sec,fn){stopT();const e=Date.now()+sec*1000;tm=setInterval(()=>{const r=Math.max(0,Math.round((e-Date.now())/1000));if($('plT'))$('plT').textContent=pace(r);if(r<=0){stopT();beep();fn&&fn()}},250)}
 const wc=()=>{const n=($('plTx').value.match(/\S+/g)||[]).length;$('plWc').textContent=pl(n,'Wort','Wörter')+(n>=140&&n<=190?', genau richtig':'')};
-const norm=s=>String(s).toLowerCase().replace(/[’`´]/g,"'").replace(/[.,!?"“”]/g,'').replace(/\s+/g,' ').trim();
-function answered(ok,html){const f=S.F[S.i];if(f.ans)return;f.ans=1;if(!f.again){S.all++;if(ok)S.ok++;if(f.c&&f.c.id)grade(f.c.id,ok)}
- if(!ok&&!f.again)S.F.push(Object.assign({},f,{again:1,ans:0}));
- $('plF').innerHTML='<div class="fb '+(ok?'ok':'no')+'"><b>'+(ok?'Richtig':'Noch nicht')+'</b>'+html+'</div>';document.querySelector('#plr .ivfoot').innerHTML=nxt();if(document.activeElement)document.activeElement.blur();$('plF').scrollIntoView({block:'nearest'});
- if(ok){const s=S,i=S.i;setTimeout(()=>{if(S===s&&S.i===i){S.i++;draw()}},1300)}}
+const gap=s=>esc(s).replace(/___/g,'<u>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</u>');
+const norm=s=>String(s).toLowerCase().replace(/[’`´]/g,"'").replace(/[.,!?;"“”]/g,' ').replace(/\//g,' ').replace(/\s+/g,' ').trim();
+/* Kurzform und Langform gelten gleich viel: don't = do not, 's = is oder has, 'd = had oder would */
+const forms=s=>{let l=[norm(s).replace(/\bcan't\b|\bcannot\b/g,'can not').replace(/\bwon't\b/g,'will not').replace(/n't\b/g,' not').replace(/'ve\b/g,' have').replace(/'ll\b/g,' will').replace(/'re\b/g,' are').replace(/'m\b/g,' am')];[["'s",[' is',' has',"’s"]],["'d",[' had',' would']]].forEach(([a,b])=>{for(let i=0;i<3;i++)l=l.flatMap(x=>{const j=x.search(new RegExp(a+'\\b'));return j<0?[x]:b.map(y=>x.slice(0,j)+y+x.slice(j+2))})});return l.map(x=>x.replace(/\s+/g,' ').trim())};
+const same=(v,A)=>{const f=forms(v);return A.some(a=>forms(a).some(x=>f.includes(x)))};
+const ansOf=q=>q[0]==='k'?q[4]:q[2],whyOf=q=>q[0]==='k'?q[5]:q[0]==='m'?q[4]:q[3];
+function answered(ok,html){const f=S.F[S.i];if(f.ans)return;f.ans=1;if(!f.again){S.all++;if(ok)S.ok++;if(f.c&&f.c.id)grade(f.c.id,ok);if(f.c&&f.c.ex){S.ex[1]++;if(ok)S.ex[0]++}}
+ f.res=ok?1:0;/* Falsches kommt nach ein paar anderen Aufgaben nochmals, nicht erst ganz am Schluss */
+ if(!ok&&!f.again&&!(f.c&&f.c.pre!=null)){f.rq=Object.assign({},f,{again:1,ans:0,rq:null});S.F.splice(Math.min(S.F.length,S.i+(f.c&&f.c.g==='x'?99:6)),0,f.rq)}
+ $('plF').innerHTML='<div class="fb '+(ok?'ok':'no')+'"><b>'+(ok?'Richtig':'Noch nicht')+'</b>'+html+'</div>';document.querySelector('#plr .ivfoot').innerHTML=nxt()+(!ok&&f.c&&['k','s'].includes(f.c.q[0])?'<button class="linkbtn" data-act="plOk">Meine Lösung stimmt auch</button>':'');if(document.activeElement)document.activeElement.blur();$('plF').scrollIntoView({block:'nearest'});
+ if(ok&&!['lek','teil'].includes(S.o.ty)){const s=S,i=S.i;setTimeout(()=>{if(S===s&&S.i===i){S.i++;draw()}},1300)}}
 function end(){
  stopT();const o=S.o;
- const res=S.all?'<p class="plb">'+S.ok+' von '+S.all+' auf Anhieb richtig.'+(S.ok<S.all&&o.ty!=='teil'?' Die falschen kommen morgen wieder.':'')+(o.lk&&openL(o.tr).filter(l=>l.id!==o.lk).length?' Nächste Lektion: '+esc(openL(o.tr).filter(l=>l.id!==o.lk)[0].t)+'.':'')+'</p>':'';
+ lpDel(o);const res=(S.ex[1]>=5?'<p class="plb ink">Prüfungsaufgaben: '+S.ex[0]+' von '+S.ex[1]+' richtig, das sind '+Math.round(S.ex[0]/S.ex[1]*100)+' Prozent.'+(o.tr==='eng'?' Zum Bestehen brauchst du an der Prüfung ungefähr 60 Prozent.':'')+'</p>':'')+(S.all?'<p class="plb">'+S.ok+' von '+S.all+' auf Anhieb richtig.'+(S.ok<S.all&&o.ty!=='teil'?' Die falschen kommen morgen wieder.':'')+(o.lk&&openL(o.tr).filter(l=>l.id!==o.lk).length?' Nächste Lektion: '+esc(openL(o.tr).filter(l=>l.id!==o.lk)[0].t)+'.':'')+'</p>':'');
  S.i=S.F.length;
  if(o.tr==='fit'&&S.vor)shell('<div class="ivbig ok">✓</div><h2 class="plh">Training geschafft.</h2><p class="plb">Wie war es? Danach richtet sich dein nächstes Training.</p><div class="ivopts">'+[['2','Zu leicht'],['1','Hat gepasst'],['-1','Zu schwer']].map(x=>'<button class="opt" data-act="plE" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>','');
  else finish(0,res)}
 function finish(v,res){const o=S.o,x=X();if(o.lk&&o.ty==='lek'){x.lek=x.lek||{};x.lek[o.lk]=TODAY}if(v){x.lv=x.lv||{};x.lv[o.ty]=(x.lv[o.ty]||0)+v}
  const m=clamp(Math.round((Date.now()-S.at)/6e4),1,o.min+30),r=C.day(TODAY);
- if(o.id.split(':')[2]!==TODAY){o.id='p:'+o.tr+':'+TODAY+':'+Date.now().toString(36);o.xt=1}
+ if(o.id.split(':')[2]!==TODAY){o.id='p:'+o.tr+':'+TODAY+':'+(o.ty==='verb'?'v':'')+Date.now().toString(36);o.xt=1}
  if(!(r.plan||[]).some(q=>q.id===o.id))(r.plan=r.plan||[]).push(o);
  r.fm=(r.fm||0)+m;r.fb=(r.fb||0)+1;C.L().u=Date.now();C.setDone(o,TODAY,true);
  const n=next();shell('<div class="ivbig ok">✓</div><h2 class="plh">Erledigt. '+pl(m,'Minute','Minuten')+(o.tr==='all'?' für dich.':' in dein Ziel gesteckt.')+'</h2>'+(res||'')+'<p class="plb">'+(n?'Als Nächstes: <b>'+esc(n.t)+'</b>'+(n.time?' um '+n.time+' Uhr':''):'Dein Plan für heute ist komplett. Der Rest vom Tag gehört dir.')+'</p>',(n?'<button class="btn wide" data-act="plS2" data-id="'+esc(n.id)+'">Gleich weitermachen</button>':'')+nxt('Schliessen','plZ'))}
-function close(){stopT();try{speechSynthesis.cancel()}catch(e){}if(rec&&rec.state==='recording')rec.stop();if(wl){wl.release().catch(()=>{});wl=null}S=null;box().hidden=true;box().innerHTML='';document.body.style.overflow='';C.render()}
+function close(){if(S&&S.F[S.i])lpPut();stopT();try{speechSynthesis.cancel()}catch(e){}if(rec&&rec.state==='recording')rec.stop();if(wl){wl.release().catch(()=>{});wl=null}S=null;box().hidden=true;box().innerHTML='';document.body.style.overflow='';C.render()}
 const saveTx=()=>{if(S&&$('plTx')){const x=X();x.txt=x.txt||{};x.txt[S.o.id]=$('plTx').value;const ks=Object.keys(x.txt).sort((a,b)=>a.split(':')[2]<b.split(':')[2]?-1:1);while(ks.length>12)delete x.txt[ks.shift()];C.saveL()}};
 const copy=async t=>{try{await navigator.clipboard.writeText(t);C.toast('Kopiert.')}catch(e){C.toast('Kopieren geht hier nicht. Markiere den Text von Hand.')}};
 document.addEventListener('input',e=>{if(e.target.id==='plTx')wc()});
@@ -440,7 +502,7 @@ function now(){
 const money=()=>{const l=X().geld||[],s=l.reduce((a,x)=>a+x.f,0),h=l.reduce((a,x)=>a+(x.h||0),0),c=cfg('geld'),g=goalOf('geld'),by=c.by||g&&g.date;return {s,h,goal:c.goal,by,wk:c.goal&&by&&by>TODAY?Math.max(0,(c.goal-s)/Math.max(1,diff(TODAY,by)/7)):null}};
 function status(t){
  if(t==='fit'){const c=fitLv();if(!(X().cfg||{}).fit)return 'Deinen Stand kenne ich hier noch nicht. Füg unten den Code ein, bis dahin rechne ich vorsichtig.';return pl(count('fit'),'Training','Trainings')+' erledigt. Stand: '+c.push+' Liegestütze am Stück, Intervalle '+c.int+' Mal 500 m mit Pace '+pace(c.fast)+'.'}
- if(t==='eng'){const s=safe('eng'),w=weak('eng');return s[0]+' von '+s[1]+' Grammatik-Aufgaben sitzen.'+(w?' Daran arbeiten wir: '+w+'.':'')}
+ if(t==='eng'){const s=safe('eng'),w=weak('eng');return s[0]+' von '+s[1]+' Aufgaben sitzen.'+(w?' Daran arbeiten wir: '+w+'.':'')}
  if(t==='auto'){const s=safe('auto'),m=missTop();return s[0]+' von '+s[1]+' Situationen sitzen.'+(m.length?' Oft vergessen: '+m.join(', ')+'.':'')+(cfg('auto').tries===2?' Für die dritte Prüfung brauchst du eine Bestätigung deiner Fahrschule, dass du fertig ausgebildet bist.':'')}
  if(t==='bm'){const s=safe('bm'),e=examFor(TODAY);return s[0]+' von '+s[1]+' Karten sitzen.'+(e?' Nächste Prüfung: '+e.t+'.':' Trag eine Prüfung als Termin ein, dann plant der Coach die sieben Tage davor.')}
  const m=money();return (m.s?m.s+' Franken verdient'+(m.h?', das sind '+Math.round(m.s/m.h)+' Franken pro Stunde':'')+'.':'Noch keine Einnahme eingetragen.')+(m.goal?' Ziel: '+m.goal+' Franken'+(m.wk!=null?', also '+Math.ceil(m.wk)+' pro Woche.':'.'):'')}
@@ -455,7 +517,7 @@ function path(t){
  return '<details class="path"><summary>Dein Lernweg, '+(all.length-op.length)+' von '+all.length+' Lektionen</summary>'+(say2?'<p class="small mute">'+esc(say2)+'</p>':'')+'<ol>'+all.map((l,j)=>'<li class="'+(lekD(l.id)?'ok':op[0]&&op[0].id===l.id?'nx':'')+'"><button data-act="lekGo" data-id="'+l.id+'"><span>'+(lekD(l.id)?'✓':j+1)+'</span><p>'+(l.f?'<small>'+PL.BM[l.f].n+'</small>':'')+esc(l.t)+'</p></button></li>').join('')+'</ol></details>'}
 function tracks(){
  const fu=t=>{for(let i=0;i<9;i++){const k=add(TODAY,i),o=planOn(k).find(x=>x.tr===t&&!C.rec(k).done[x.id]);if(o)return [k,o]}};
- return '<div class="grid gt">'+TK.map(t=>{const f=paused(t)?null:fu(t);return C.card(TR[t].n,'<span>'+(paused(t)?'pausiert':when(t))+'</span>',(f?'<div class="nw"><span class="ico">'+ic(TR[t].i)+'</span><div class="sp"><h2>'+esc(f[1].t)+'</h2><p class="mute small">'+C.nice(f[0])+(f[1].time?', '+f[1].time+' Uhr':'')+', '+f[1].min+' Min.</p></div></div>':'<p class="mute">'+(paused(t)?'Dieser Bereich ruht.':'Nichts geplant.')+'</p>')+'<div class="bar" style="margin:12px 0 8px"><i style="width:'+share(t)+'%"></i></div><p class="small mute">'+esc(status(t))+'</p>'+path(t)+'<div class="row" style="margin-top:12px">'+(paused(t)?'':'<button class="btn pri sp" data-act="plAny" data-t="'+t+'">Jetzt üben</button>')+(t==='geld'?'<button class="btn" data-act="cash">Einnahme</button>':'')+'<button class="btn" data-act="pause" data-t="'+t+'">'+(paused(t)?'Weitermachen':'Pause')+'</button></div>')}).join('')+C.card('Was der Coach weiss','','<p class="small mute">Schulzeiten, Ferien und dein Stand. Kalender, Stundenplan und Polar verbindest du unter «Mehr».</p><div class="stack2"><button class="btn wide" data-act="sched">Schule und Ferien</button><button class="btn wide" data-act="imp">Code einfügen</button></div>')+'</div>'}
+ return '<div class="grid gt">'+TK.map(t=>{const f=paused(t)?null:fu(t);return C.card(TR[t].n,'<span>'+(paused(t)?'pausiert':when(t))+'</span>',(f?'<div class="nw"><span class="ico">'+ic(TR[t].i)+'</span><div class="sp"><h2>'+esc(f[1].t)+'</h2><p class="mute small">'+C.nice(f[0])+(f[1].time?', '+f[1].time+' Uhr':'')+', '+f[1].min+' Min.</p></div></div>':'<p class="mute">'+(paused(t)?'Dieser Bereich ruht.':'Nichts geplant.')+'</p>')+'<div class="bar" style="margin:12px 0 8px"><i style="width:'+share(t)+'%"></i></div><p class="small mute">'+esc(status(t))+'</p>'+path(t)+'<div class="row" style="margin-top:12px">'+(paused(t)?'':'<button class="btn pri sp" data-act="plAny" data-t="'+t+'">Jetzt üben</button>')+(t==='geld'?'<button class="btn" data-act="cash">Einnahme</button>':t==='eng'&&!paused(t)?'<button class="btn" data-act="plVerb">Verben</button>':'')+'<button class="btn" data-act="pause" data-t="'+t+'">'+(paused(t)?'Weitermachen':'Pause')+'</button></div>')}).join('')+C.card('Was der Coach weiss','','<p class="small mute">Schulzeiten, Ferien und dein Stand. Kalender, Stundenplan und Polar verbindest du unter «Mehr».</p><div class="stack2"><button class="btn wide" data-act="sched">Schule und Ferien</button><button class="btn wide" data-act="imp">Code einfügen</button></div>')+'</div>'}
 function schedSheet(){
  const hr=(X().hol||[]).concat([['','']]);
  C.openSheet(C.bh('Schule und Ferien')+'<p class="mute small">Wann bist du besetzt? In der restlichen Zeit plant der Coach. Leer heisst frei.</p><form data-form="sched">'+C.DL.map((d,i)=>{const u=usual(i),b=u?[hm(u[0][0]),hm(u[u.length-1][1])]:['',''];return '<div class="sc"><b>'+d+'</b><input type="time" name="a'+i+'" value="'+b[0]+'" aria-label="'+d+' von"><input type="time" name="b'+i+'" value="'+b[1]+'" aria-label="'+d+' bis"></div>'}).join('')+'<div class="fld">Ferien</div>'+hr.map((h,i)=>'<div class="sc h"><input type="date" name="f'+i+'" value="'+h[0]+'" aria-label="Ferien von"><input type="date" name="t'+i+'" value="'+h[1]+'" aria-label="Ferien bis"></div>').join('')+'<div class="stack2"><button class="btn pri wide">Speichern</button></div></form>')}
@@ -487,14 +549,18 @@ const ACT={
  plVor:()=>{S.F=[{y:'train',w:workout(S.o)}];S.i=0;S.vor=1;draw()},
  plW2:()=>{S.F=S.F[0].w.map(s=>Object.assign({y:'step'},s));S.i=0;draw()},
  plH:d=>{const f=S.F[S.i];readOut(f.e?f.e.x:f.c.hr,+d.r||.95)},
- lekGo:d=>{beepInit();const l=lekOf(d.id),t=l.id[0]==='e'?'eng':'bm',o={id:'p:'+t+':'+TODAY+':'+Date.now().toString(36),k:'plan',tr:t,area:TR[t].a,n:count(t),ty:'lek',min:20,xt:1};go(setLek(o,l))},
+ lekGo:d=>{beepInit();const l=lekOf(d.id),t=l.id[0]==='e'?'eng':'bm',o={id:'p:'+t+':'+TODAY+':'+Date.now().toString(36),k:'plan',tr:t,area:TR[t].a,n:count(t),ty:'lek',min:t==='eng'?30:20,xt:1};go(setLek(o,l))},
  plSheet:d=>{const o=find(d.id),k=d.id.split(':')[2],dn=C.rec(k).done[d.id];C.openSheet(C.bh(esc(o.t))+'<p class="mute">'+C.nice(k)+(o.time?', '+o.time+' Uhr':'')+', '+o.min+' Minuten für '+TR[o.tr].n+'.</p>'+explain(o,1)+(dn||k<TODAY?'':'<label class="fld">Andere Uhrzeit<input type="time" id="plMv" value="'+(o.time||'')+'"></label>')+'<div class="stack2">'+(k===TODAY&&!dn?'<button class="btn pri wide" data-act="plGo2" data-id="'+esc(o.id)+'">'+ic('play')+' Los</button>':'')+(dn||k<TODAY?'':'<button class="btn wide" data-act="plMvS" data-id="'+esc(o.id)+'">Uhrzeit speichern</button><button class="linkbtn" data-act="skip" data-id="'+esc(o.id)+'">'+(k===TODAY?'Heute':'An diesem Tag')+' weglassen</button>')+'</div>')},
  plGo2:d=>{C.closeSheet();ACT.plGo(d)},
  plMvS:d=>{const t=$('plMv').value,k=d.id.split(':')[2];if(!t)return;if(k===TODAY&&mins(t)<nowM())return C.toast('Diese Zeit ist schon vorbei.');const x=X();x.mv=clean(x.mv);x.mv[d.id]=t;if(k===TODAY)C.day(k).psig='';C.saveL();C.closeSheet();C.render();C.toast('Verschoben. Der Rest passt sich an.')},
  plX:()=>{saveTx();close()},plZ:()=>close(),
  plT:(d,b)=>{beepInit();b.hidden=true;timer(S.F[S.i].sec,()=>{if(S&&S.o.tr==='fit'&&/^500 m/.test(S.F[S.i].t)){S.i++;draw();const f=S.F[S.i];if(f&&f.sec&&/^500 m/.test(f.t))ACT.plT({},document.querySelector('#plr [data-act=plT]'))}})},
  plO:d=>{const c=S.F[S.i].c,ok=+d.v===c.q[3];if(S.F[S.i].ans)return;document.querySelectorAll('#plr .opt').forEach(b=>{b.disabled=true;if(+b.dataset.v===c.q[3])b.classList.add('ri');else if(b.dataset.v===d.v)b.classList.add('wr')});answered(ok,'<p>'+esc(c.q[4])+'</p>')},
- plW:()=>{const c=S.F[S.i].c,v=norm($('plI').value);if(!v)return C.toast('Schreib zuerst eine Antwort. Raten ist okay.');const ok=c.q[2].some(x=>norm(x)===v);answered(ok,'<p>'+(ok?'':'Richtig: <b>'+esc(c.q[2][0])+'</b>. ')+esc(c.q[3])+'</p>')},
+ plW:()=>{const c=S.F[S.i].c,v=$('plI').value,A=ansOf(c.q);if(!norm(v))return C.toast('Schreib zuerst eine Antwort. Raten ist okay.');let t=v;if(c.q[0]==='k'){/* Wer den ganzen Satz schreibt, wird nicht bestraft */const [a,b]=c.q[3].split('___').map(norm),n=norm(v);if(a&&n.startsWith(a+' ')&&(!b||n.endsWith(b)))t=n.slice(a.length,b?n.length-b.length:undefined)}answered(same(t,A),'<p>'+(same(t,A)&&norm(t)===norm(A[0])?'':'Lösung: <b lang="en">'+esc(A[0])+'</b>. ')+esc(whyOf(c.q))+'</p>')},
+ plNo:()=>{const c=S.F[S.i].c;answered(false,'<p>Lösung: <b lang="en">'+esc(ansOf(c.q)[0])+'</b>. '+esc(whyOf(c.q))+'</p>')},
+ plOk:()=>{const f=S.F[S.i];if(f.rq)S.F=S.F.filter(x=>x!==f.rq);if(!f.again){S.ok++;if(f.c.ex)S.ex[0]++}grade(f.c.id,true);f.res=1;S.i++;draw()},
+ plMore:()=>{const l=refill();if(!l.length)S.stop=1;S.F.push(...l);draw()},plStop:()=>{S.stop=1;draw()},
+ plVerb:()=>{beepInit();const n=today().find(o=>o.ty==='verb'&&!C.rec(TODAY).done[o.id]);if(n)return start(n.id);const o=make('eng:v',TODAY,0);o.n+=1+Object.keys(C.rec(TODAY).done).filter(i=>/^p:eng:[^:]+:v/.test(i)).length;o.id='p:eng:'+TODAY+':v'+Date.now().toString(36);o.xt=1;go(o)},
  plD:()=>{const f=S.F[S.i],v=norm($('plI').value).split(' '),w=f.s.split(' ');if(!v[0])return C.toast('Hör zu und schreib, was du verstehst.');
   /* längste gemeinsame Folge: ein fehlendes Wort macht nicht den ganzen Rest falsch */
   const a=w.map(norm),T=a.map(()=>[]),g=(i,j)=>i<0||j<0?0:T[i][j]!=null?T[i][j]:(T[i][j]=a[i]===v[j]?g(i-1,j-1)+1:Math.max(g(i-1,j),g(i,j-1)));let i=a.length-1,j=v.length-1;const hit={};while(i>=0&&j>=0){if(a[i]===v[j]){hit[i]=1;i--;j--}else if(g(i-1,j)>=g(i,j-1))i--;else j--}
