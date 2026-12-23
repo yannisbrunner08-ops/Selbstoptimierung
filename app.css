@@ -244,3 +244,16 @@ label.btn{cursor:pointer}
 .plb.ink{color:var(--ink)}.plh.k{font-size:21px!important}.key{font-weight:750;letter-spacing:.06em;margin:0 0 10px;color:var(--acc,inherit)}
 .bsp{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:10px}.bsp li{border-left:3px solid var(--line);padding-left:12px}.bsp b{display:block;font-size:17px;font-weight:600;line-height:1.35}.bsp small{color:var(--mute);font-size:14.5px}
 .ktab{width:100%;border-collapse:collapse;font-size:15px}.ktab caption{text-align:left;font-weight:650;padding-bottom:6px}.ktab td{border-top:1px solid var(--line);padding:8px 8px 8px 0;vertical-align:top}
+
+/* Ringe pro Ziel */
+.rings{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:14px 8px;margin-bottom:12px}
+.rg{position:relative;display:grid;justify-items:center;gap:6px;font-size:13px;color:var(--mute);text-align:center}
+.rg svg{width:72px;height:72px;transform:rotate(-90deg)}.rg circle{fill:none;stroke:var(--line);stroke-width:7}.rg .f{stroke:var(--a);stroke-linecap:round}.rg .f.v{stroke:#4caf78}
+.rg b{position:absolute;top:0;height:72px;display:grid;place-items:center;font-size:18px;color:var(--ink)}
+/* Nächster Schritt */
+#dock{position:fixed;z-index:9;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 82px);max-width:600px;margin:0 auto;display:flex;align-items:center;gap:10px;background:var(--sheet);border:1px solid var(--line);border-radius:20px;padding:8px 8px 8px 12px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+#dock[hidden]{display:none}#dock .sp{min-width:0;flex:1}#dock b,#dock small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#dock b{font-size:15px}#dock small{font-size:13px;color:var(--mute)}
+.dk #app{padding-bottom:calc(env(safe-area-inset-bottom) + 176px)}.dk .toast{bottom:calc(env(safe-area-inset-bottom) + 160px)}
+/* Wochenbericht */
+.wl{display:grid;grid-template-columns:112px 1fr auto;gap:10px;align-items:center;font-size:15px;margin-top:10px}.wl .bar{margin:0}.wr .ivsum{margin-top:18px}.wsay{margin-top:16px;padding:14px;border-radius:16px;background:var(--card2);line-height:1.5}
+@media(min-width:960px){#dock{left:132px;right:28px;bottom:20px}.dk #app{padding-bottom:120px}.dk .toast{bottom:104px}}
