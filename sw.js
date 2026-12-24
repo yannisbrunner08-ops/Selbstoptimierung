@@ -1,6 +1,6 @@
 // Offline-Speicher: Die App-Dateien werden auf dem Gerät gespeichert.
-const CACHE = 'selbstoptimierung-v32';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './vendor/supabase.js', './interview.js?v=32', './plans.js?v=32', './klein.js?v=32', './erklaer.js?v=32', './lektion.js?v=32', './matura.js?v=32', './kurs.js?v=32', './pruefung.js?v=32', './cal.js?v=32', './coach.js?v=32', './connect.js?v=32', './app.js?v=32', './app.css?v=32', './fonts/figtree.woff2', './fonts/barlow700.woff2', './fonts/dmserif.woff2', './fonts/mono500.woff2'];
+const CACHE = 'selbstoptimierung-v33';
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './vendor/supabase.js', './interview.js?v=33', './plans.js?v=33', './klein.js?v=33', './erklaer.js?v=33', './lektion.js?v=33', './matura.js?v=33', './kurs.js?v=33', './pruefung.js?v=33', './cal.js?v=33', './coach.js?v=33', './connect.js?v=33', './app.js?v=33', './app.css?v=33', './fonts/figtree.woff2', './fonts/barlow700.woff2', './fonts/dmserif.woff2', './fonts/mono500.woff2'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
   self.skipWaiting();

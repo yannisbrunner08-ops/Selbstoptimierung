@@ -188,7 +188,7 @@ const bizAt=n=>{const l=cfg('geld').way==='job'?PL.JOB:PL.BIZ,m=n+(cfg('geld').s
 
 /* ---------- Freie Zeit suchen und Uhrzeiten setzen ---------- */
 const DUR=x=>/schicht|gastro|einsatz/i.test(x.t)?300:/weihnacht|silvester|familienf|ausgang|party|hochzeit/i.test(x.t)?360:MATCH.test(x.t)?120:SPORT.test(x.t)?90:60;
-const evs=k=>C.eventsOn(k).filter(x=>x.time).map(x=>{const a=mins(x.time);return [a,Math.max(a+15,x.to?(mins(x.to)<a?1440:mins(x.to)):a+DUR(x)),x]});
+const evs=k=>C.eventsOn(k).filter(x=>x.time||x.all).map(x=>{if(!x.time)return [480,1320,x];const a=mins(x.time);return [a,Math.max(a+15,x.to?(mins(x.to)<a?1440:mins(x.to)):a+DUR(x)),x]});
 const hits=(l,a,b)=>l.some(z=>a<z[1]&&b>z[0]);
 /* Schlaf: jeden Tag fast gleich, auch frei. Das ist erholsamer als ausschlafen, und 8 Stunden bleiben immer.
    Eigene Zeiten stehen in learn.x.sleep, sonst gilt für Schultage das Interview. */
@@ -242,7 +242,7 @@ function layout(k,list,from,trim){
  const fest=evs(k).find(e=>e[1]>=1260&&e[1]-e[0]>=120); /* nach einem langen Abend kommt höchstens noch Lesen */
  const small=list.filter(o=>o.mini).sort((x,y)=>(y.ty==='kalt')-(x.ty==='kalt')),big=list.filter(o=>!o.mini);
  big.sort((x,y)=>rank(x)-rank(y)).forEach(o=>{
-  const m0=mv[o.id]&&mins(mv[o.id]);if(m0!=null&&m0>=(from||0)){o.time=mv[o.id];taken.push([m0-gap,m0+o.min+gap]);hard.push([m0,m0+o.min]);return}
+  const m0=mv[o.id]&&mins(mv[o.id]);if(m0!=null&&m0>=(from||0)&&!hits(evs(k),m0,m0+o.min)){o.time=mv[o.id];taken.push([m0-gap,m0+o.min+gap]);hard.push([m0,m0+o.min]);return}
   /* Langer Schulweg: Verben auf der Hinfahrt, eine kurze Kartenrunde auf der Heimfahrt */
   const bus=b&&way()>=40&&(o.ty==='verb'?b[0]-way():o.ty==='serie'?b[0]-way()+20:o===ride?b[1]+15:null);if(bus&&o.ty==='serie'){o.t='Englisch hören: Podcast';o.min=30;o.sub='nur hören, Handy bleibt in der Tasche'}if(bus&&bus>=(from||0)&&!hits(evs(k),bus,bus+o.min)){o.time=hm(bus);o.sub='unterwegs, '+String(o.sub||'').replace(/^unterwegs, /,'');return}
   const after=o.ty==='log'&&les?les[1]+15:0,quiet=QUIET.includes(o.ty)&&o.min<=45;
@@ -255,7 +255,7 @@ function layout(k,list,from,trim){
  /* Kleine Dinge kommen in die Pausen dazwischen */
  const lern=big.filter(o=>o.time&&['eng','bm','auto','geld','proj'].includes(o.tr)).map(o=>mins(o.time)+o.min);
  const tr=big.find(o=>o.tr==='fit'&&o.time);
- small.forEach(o=>{if(o.ty==='kalt'&&tr&&b)o.at=mins(tr.time)+tr.min; /* nach dem Training duschst du sowieso */if(o.ty==='krume'&&lern.length)o.at=Math.max(...lern);if(o.fix&&!mv[o.id]&&o.at>=(from||0)){o.time=hm(o.at);return}const m0=mv[o.id]&&mins(mv[o.id]);let m=m0!=null&&m0>=(from||0)?m0:Math.ceil(Math.max(o.at,from||0)/5)*5,g=0;if(m!==m0)while(g++<60){const c=hard.find(z=>m<z[1]&&m+o.min>z[0]);if(!c)break;m=Math.ceil(c[1]/5)*5}
+ small.forEach(o=>{if(o.ty==='kalt'&&tr&&b)o.at=mins(tr.time)+tr.min; /* nach dem Training duschst du sowieso */if(o.ty==='krume'&&lern.length)o.at=Math.max(...lern);if(o.fix&&!mv[o.id]&&o.at>=(from||0)){o.time=hm(o.at);return}const m1=mv[o.id]&&mins(mv[o.id]),m0=m1!=null&&hits(evs(k),m1,m1+o.min)?null:m1;let m=m0!=null&&m0>=(from||0)?m0:Math.ceil(Math.max(o.at,from||0)/5)*5,g=0;if(m!==m0)while(g++<60){const c=hard.find(z=>m<z[1]&&m+o.min>z[0]);if(!c)break;m=Math.ceil(c[1]/5)*5}
   if(m+o.min<=N.end-(o.ty==='kopf'?10:30)&&(m===m0||m<o.at+(o.at===775?90:240))){o.time=hm(m);hard.push([m,m+o.min])}else delete o.time});
  return (trim?list.filter(o=>o.time):list).sort((x,y)=>(x.time||'99')<(y.time||'99')?-1:1)}
 
@@ -269,7 +269,7 @@ function dayline(k){
  if(S.length&&X().lead){const e=S[S.length-1][1];put(S[0][0]-lead(),S[0][0],'go','Aus dem Haus',{s:'Schulweg, Schule ab '+hm(S[0][0])+' Uhr.'});put(e,straight(k)||e+way(),'go',straight(k)?'Direkt ins Training':'Heimweg')}
  const ft=P.find(p=>p.tr==='fit'&&p.time),tw=trip2();if(ft&&tw){const a=mins(ft.time),dir=straight(k)&&X().lead,ex=!ft.short&&after2(k),z=a+ft.min+(block(k)?5:0);if(!dir)put(a-tw,a,'go','Weg ins Training');if(ex)put(z,z+ex.min,'go',ex.t,{s:ex.s});put(z+(ex?ex.min:0),z+(ex?ex.min:0)+tw,'go','Heimweg')}
  meals(k).forEach(m=>put(m[0],m[1],'meal',m[2]));
- E.forEach((e,i)=>put(e[0],e[1],'event',e[2].t,{x:e[2],go:!near0(e[2])&&!E.some((f,j)=>j!==i&&f[1]<=e[0]&&e[0]-f[1]<45)?e[0]-30:null}));
+ E.forEach((e,i)=>put(e[0],e[1],'event',e[2].t,{x:e[2],go:!e[2].all&&!near0(e[2])&&!E.some((f,j)=>j!==i&&f[1]<=e[0]&&e[0]-f[1]<45)?e[0]-30:null}));
  P.filter(p=>p.time).forEach(p=>put(mins(p.time),mins(p.time)+p.min,'plan',p.t,{x:p}));
  (r.pol||[]).filter(p=>!p.id).forEach(p=>put(mins(p.time),mins(p.time)+p.min,'polar',p.t,{x:p}));
  H.concat(T).filter(x=>x.time).forEach(x=>put(mins(x.time),mins(x.time)+(x.k==='todo'?45:5),'item',x.t,{x}));
@@ -285,13 +285,28 @@ function dayline(k){
  L.sort((p,q)=>p.a-q.a||p.b-q.b);
  const out=[];let e=0;L.forEach(l=>{if(out.length&&l.a-e>=60)out.push({a:e,b:l.a,y:'free',t:span(l.a-e)+' frei'});out.push(l);e=Math.max(e,l.b)});
  if(N.bed-e>=60&&e<N.end-60)out.push({a:e,b:N.bed,y:'free',t:span(N.bed-e)+' frei'});if(N.bed>=e)out.push({a:N.bed,b:Math.max(N.bed,1440),y:'bed',t:'Schlafen',s:'Aufstehen um '+hm(night(add(k,1)).wake)+' Uhr.'});
- return {L:out,day:C.eventsOn(k).filter(x=>!x.time),loose:loose.concat(H.filter(x=>!x.time)),wake:N.wake}}
+ return {L:out,day:C.eventsOn(k).filter(x=>!x.time&&!x.all),loose:loose.concat(H.filter(x=>!x.time)),wake:N.wake}}
 const ICO={go:'clock',calm:'moon',school:'brain',meal:'leaf',wake:'sun',bed:'moon',event:'clock',polar:'ok'};
+/* «Englisch: Verben konjugieren» wird zu Fach und Inhalt, damit man das Fach auf einen Blick sieht */
+const two=o=>{const m=o.tr==='all'?null:/^([^:]{3,40}): (.+)$/.exec(o.t);return m?[m[1],m[2]]:[o.t,o.tr==='fit'?o.sub||'':'']};
+/* Der Tag aufs Wesentliche gekürzt: Termine, Schule und Blöcke für deine Ziele. Kleines und Vergangenes ist zugeklappt */
+function simple(k){
+ const D=dayline(k),nw=k===TODAY?nowM():-1,big=[],neb=[],old=[];
+ D.L.forEach(l=>{const x=l.x,ck=l.y==='plan'||l.y==='item',dn=ck&&C.isDone(x,k);if(l.y==='plan'&&x.tr==='all'){neb.push(l);return}if(!['event','school','plan','item','polar'].includes(l.y))return;(dn||l.y==='polar'||!ck&&nw>=l.b?old:big).push(l)});
+ const li=l=>{const x=l.x,ck=l.y==='plan'||l.y==='item',dn=ck&&C.isDone(x,k)||l.y==='polar',w=l.y==='plan'?two(x):[l.t,l.y==='event'&&l.go!=null&&nw<l.go?'los um '+hm(l.go):''],tap=l.y==='plan'?'plSheet':l.y==='event'||l.y==='item'?'edit':l.y==='school'?'sched':'';
+  return '<li class="'+l.y+(dn?' done':'')+(l.a<=nw&&nw<l.b?' cur':'')+'"><time>'+(x&&x.all?'Ganzer<small>Tag</small>':hm(l.a%1440)+'<small>'+(l.y==='event'||l.y==='school'?'bis '+(x&&x.to||hm(l.b%1440)):l.b-l.a+' Min.')+'</small>')+'</time>'+(tap?'<button class="tx" data-act="'+tap+'" data-id="'+esc(x?x.id:'')+'">':'<div class="tx">')+'<b>'+esc(w[0])+'</b>'+(w[1]?'<small>'+esc(w[1])+'</small>':'')+(tap?'</button>':'</div>')+(ck?C.chk(x,k):'<span class="ico"></span>')+'</li>'},ol=a=>'<ol class="dl sl">'+a.map(li).join('')+'</ol>',fold=(t,a)=>a.length?'<details class="path" data-fold="'+t[0]+'"'+(open1[t[0]]?' open':'')+'><summary>'+t+'</summary>'+a+'</details>':'';
+ const nd=neb.filter(l=>C.isDone(l.x,k)).length;
+ return (D.day.length?'<div class="chips dayc">'+D.day.map(x=>'<button data-act="edit" data-id="'+esc(x.id)+'">'+esc(x.t)+'</button>').join('')+'</div>':'')+(big.length?ol(big):'<p class="empty">'+(old.length?'Alles Wichtige ist geschafft.':'Nichts Wichtiges geplant.')+'</p>')+D.loose.map(x=>C.row(x,k)).join('')
+  +fold('Kleines nebenbei, '+(k<=TODAY?nd+' von '+neb.length:neb.length),neb.length?ol(neb):'')+fold('Erledigt und vorbei, '+old.length,old.length?ol(old):'')
+  +'<button class="linkbtn" data-act="sh" data-v="day:'+k+'">Ganzer Ablauf mit Essen und Schlafen</button>'}
+const open1={};document.addEventListener('toggle',e=>{const f=e.target.dataset&&e.target.dataset.fold;if(f)open1[f]=e.target.open},true);
+/* Zahl der wichtigen Sachen: gemacht und total */
+const sum1=k=>{const l=planOn(k).filter(o=>o.tr!=='all').concat(C.todosOn(k));return [l.filter(x=>C.isDone(x,k)).length,l.length]};
 function lineHtml(k){
  const D=dayline(k),nw=k===TODAY?nowM():-1,cur=D.L.filter(l=>l.a<=nw&&nw<l.b&&l.y!=='free').pop();
  return (D.day.length?'<div class="chips dayc">'+D.day.map(x=>'<button data-act="edit" data-id="'+esc(x.id)+'">'+esc(x.t)+'</button>').join('')+'</div>':'')+'<ol class="dl">'+D.L.map(l=>{
   if(l.y==='free')return '<li class="free"><span></span><p>'+l.t+'</p></li>';
-  const x=l.x,ck=l.y==='plan'||l.y==='item',dn=ck&&C.isDone(x,k)||l.y==='polar',small=['wake','bed','meal','calm'].includes(l.y),sub=l.y==='plan'?x.min+' Min.'+(x.sub?', '+x.sub:''):l.y==='polar'?l.b-l.a+' Min.'+(x.hr?', Puls '+x.hr:'')+' (Polar)':small?l.s||'':'bis '+hm(l.b)+(l.go!=null?', los etwa um '+hm(l.go):'');
+  const x=l.x,ck=l.y==='plan'||l.y==='item',dn=ck&&C.isDone(x,k)||l.y==='polar',small=['wake','bed','meal','calm'].includes(l.y),sub=l.y==='plan'?x.min+' Min.'+(x.sub?', '+x.sub:''):l.y==='polar'?l.b-l.a+' Min.'+(x.hr?', Puls '+x.hr:'')+' (Polar)':small?l.s||'':x&&x.all?'den ganzen Tag':'bis '+(l.y==='event'&&x.to||hm(l.b%1440))+(l.go!=null?', los etwa um '+hm(l.go):'');
   const tap=l.y==='plan'?'plSheet':l.y==='event'||l.y==='item'?'edit':l.y==='school'?'sched':['wake','bed','calm'].includes(l.y)?'slpSheet':'';
   return '<li class="'+(l.y==='calm'?'meal':l.y)+(x&&x.mini?' mini':'')+(dn?' done':'')+(l===cur?' cur':'')+(nw>=l.b&&!ck?' past':'')+'"><time>'+hm(l.a%1440)+'</time>'+(tap?'<button class="tx" data-act="'+tap+'" data-id="'+esc(x?x.id:'')+'">':'<div class="tx">')+'<b>'+esc(l.t)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+(tap?'</button>':'</div>')+(ck?C.chk(x,k):'<span class="ico">'+ic(ICO[l.y])+'</span>')+'</li>'}).join('')+'</ol>'
   +(D.loose.length?'<div class="sec">Ohne feste Zeit</div>'+D.loose.map(x=>C.row(x,k)).join(''):'')}
@@ -302,7 +317,7 @@ const fixed=k=>{const E=evs(k);return {te:E.map(e=>({t:e[2].t.slice(0,60),a:e[0]
 const daySum=(k,fix)=>{const P=fix?[]:planOn(k),S=slots(k);return [S?'Schule '+hm(S[0][0])+' bis '+hm(S[S.length-1][1]):holiday(k)?'Ferien':'frei'].concat(C.eventsOn(k).concat(P.filter(p=>p.tr!=='all')).sort((a,b)=>(a.time||'')<(b.time||'')?-1:1).map(x=>(x.time?x.time+' ':'')+x.t))};
 
 /* Heute steht fest, Verpasstes rückt am selben Tag nach hinten. Alte Tage bleiben, wie sie waren: nichts stapelt sich. */
-const sig=k=>JSON.stringify([24,C.eventsOn(k).map(x=>x.t+x.time+(x.to||'')),X().mv,X().sk,C.todosOn(k).filter(x=>x.time).map(x=>x.time),low(k),X().cfgu||0,slots(k),X().off||{},night(k)]);
+const sig=k=>JSON.stringify([25,C.eventsOn(k).map(x=>x.t+x.time+(x.to||'')+(x.all||'')),X().mv,X().sk,C.todosOn(k).filter(x=>x.time).map(x=>x.time),low(k),X().cfgu||0,slots(k),X().off||{},night(k)]);
 function today(){
  const r=C.day(TODAY);if(r.off)return [];
  const s=sig(TODAY),old=r.plan||[];
@@ -537,10 +552,10 @@ function why(){const k=TODAY,b=block(k),e=examFor(k),f=form(),x=[];
  if(done7().n<12)x.push('Die ersten Tage plane ich bewusst etwas weniger, danach kommt von selbst mehr dazu.');else if(f<0)x.push('Letzte Woche war es zu viel, darum weniger pro Tag.');if(f>0)x.push('Letzte Woche lief stark, darum kommt etwas dazu.');return x.join(' ')}
 function now(){
  const r=C.rec(TODAY);if(r.off)return C.card('Heute frei','','<p class="mute">Ausfalltag. Der Plan wartet, nichts stapelt sich.</p>','nowc');
- const t=today(),n=next(),d=t.filter(o=>r.done[o.id]).length;
- const gap='<div class="gap"><span class="small mute">Ich habe gerade Zeit:</span>'+[5,15,30,60].map(m=>'<button class="btn" data-act="gap" data-m="'+m+'">'+m+' Min.</button>').join('')+'</div>';
- if(!n)return C.card(t.length?'Plan geschafft':'Heute kein Plan','',(t.length?'<h2>Alles für deine Ziele erledigt.</h2><p class="mute">'+pl(d,'Einheit','Einheiten')+' heute. Wenn du noch willst, tippe auf eine Zeit.</p>':'<p class="mute">Wenn du trotzdem etwas tun willst, tippe auf eine Zeit.</p>')+gap,'nowc');
- return C.card('Jetzt für dich',d+' von '+t.length+' erledigt','<div class="nw"><span class="ico">'+ic(TR[n.tr].i)+'</span><div class="sp"><h2>'+esc(n.t)+'</h2><p class="mute">'+(n.time?n.time+' Uhr, ':'')+n.min+' Minuten'+(n.sub?', '+esc(n.sub):'')+'</p></div></div><button class="btn pri wide go1" data-now data-act="plGo" data-id="'+esc(n.id)+'">'+ic('play')+' Los</button>'+gap+'<p class="small mute" style="margin-top:12px">'+esc(why())+' <button class="tl" data-act="skip" data-id="'+esc(n.id)+'">Heute nicht</button></p>','nowc')}
+ const t=today(),n=t.find(o=>!r.done[o.id]&&o.tr!=='all'),m=nowM(),e=evs(TODAY).find(z=>z[0]<=m&&m<z[1]),w=n&&two(n),skip=n?'<button class="linkbtn" data-act="skip" data-id="'+esc(n.id)+'">Heute nicht</button>':'';
+ if(e)return C.card('Jetzt','','<h2>'+esc(e[2].t)+'</h2><p class="mute">'+(e[2].all?'Den ganzen Tag':'Bis '+(e[2].to||hm(e[1]%1440))+' Uhr')+(w&&n.time&&mins(n.time)>=e[1]?'. Danach: '+esc(w[0]):'')+'.</p>','nowc');
+ if(!n)return C.card('Jetzt','',t.some(o=>o.tr!=='all')?'<h2>Alles Wichtige geschafft.</h2><p class="mute">Der Rest des Tages gehört dir.</p>':'<h2>Heute ist frei.</h2>','nowc');
+ return C.card(n.time&&mins(n.time)>m?'Als Nächstes um '+n.time:'Jetzt','','<h2>'+esc(w[0])+'</h2><p class="mute">'+(w[1]?esc(w[1])+', ':'')+n.min+' Min.</p><button class="btn pri wide go1" data-now data-act="plGo" data-id="'+esc(n.id)+'">'+ic('play')+' Los</button>'+skip,'nowc')}
 const money=()=>{const l=X().geld||[],s=l.reduce((a,x)=>a+x.f,0),h=l.reduce((a,x)=>a+(x.h||0),0),c=cfg('geld'),g=goalOf('geld'),by=c.by||g&&g.date;return {s,h,goal:c.goal,by,wk:c.goal&&by&&by>TODAY?Math.max(0,(c.goal-s)/Math.max(1,diff(TODAY,by)/7)):null}};
 function status(t){
  if(t==='fit'){const c=fitLv();if(!(X().cfg||{}).fit)return 'Deinen Stand kenne ich hier noch nicht. Füg unten den Code ein, bis dahin rechne ich vorsichtig.';return pl(count('fit'),'Training','Trainings')+' erledigt. Stand: '+c.push+' Liegestütze am Stück, Intervalle '+c.int+' Mal 500 m mit Pace '+pace(c.fast)+'.'}
@@ -570,9 +585,14 @@ function rings(){const W=week(monday(TODAY)),T=TK.filter(t=>!paused(t)&&W[t].n);
 function dock(){const n=C.rec(TODAY).off?null:next();return n?'<span class="ico">'+ic(TR[n.tr].i)+'</span><span class="sp"><b>'+esc(n.t)+'</b><small>'+(n.time?n.time+' Uhr, ':'')+n.min+' Min.</small></span><button class="btn pri" data-act="plGo" data-id="'+esc(n.id)+'" aria-label="'+esc(n.t)+' starten">Los</button>':''}
 function projCard(){const p=X().proj;if(!p||!p.steps||TODAY>p.due)return '';const n=projN(),l=p.steps.length;
  return C.card(p.t,'<span>'+(TODAY===p.due?'heute fällig':'noch '+pl(diff(TODAY,p.due),'Tag','Tage'))+'</span>','<h2>'+esc(n<l?p.steps[n][0]:'Alle Schritte gemacht')+'</h2><div class="bar" style="margin:12px 0 8px"><i style="width:'+Math.min(100,n/l*100)+'%"></i></div><p class="small mute">'+Math.min(n,l)+' von '+l+' Schritten gemacht. Fällig '+C.nice(p.due).replace(/\.$/,'')+'.</p><details class="path"><summary>Alle Schritte ansehen</summary><ol>'+p.steps.map((a,i)=>'<li class="'+(i<n?'ok':i===n?'nx':'')+'"><button disabled><span>'+(i<n?'✓':i+1)+'</span><p>'+esc(a[0])+'</p></button></li>').join('')+'</ol></details>')}
-function tracks(){
- const fu=t=>{for(let i=0;i<9;i++){const k=add(TODAY,i),o=planOn(k).find(x=>x.tr===t&&!C.rec(k).done[x.id]);if(o)return [k,o]}};
- return '<div class="grid gt">'+projCard()+TK.map(t=>{const f=paused(t)?null:fu(t);return C.card(TR[t].n,'<span>'+(paused(t)?'pausiert':when(t))+'</span>',(f?'<div class="nw"><span class="ico">'+ic(TR[t].i)+'</span><div class="sp"><h2>'+esc(f[1].t)+'</h2><p class="mute small">'+C.nice(f[0])+(f[1].time?', '+f[1].time+' Uhr':'')+', '+f[1].min+' Min.</p></div></div>':'<p class="mute">'+(paused(t)?'Dieser Bereich ruht.':'Nichts geplant.')+'</p>')+'<div class="bar" style="margin:12px 0 8px"><i style="width:'+share(t)+'%"></i></div><p class="small mute">'+esc(status(t))+'</p>'+path(t)+'<div class="row" style="margin-top:12px">'+(paused(t)?'':'<button class="btn pri sp" data-act="plAny" data-t="'+t+'">Jetzt üben</button>')+(t==='geld'?'<button class="btn" data-act="cash">Einnahme</button>':t==='eng'&&!paused(t)?'<button class="btn" data-act="plVerb">Verben</button>':'')+'<button class="btn" data-act="pause" data-t="'+t+'">'+(paused(t)?'Weitermachen':'Pause')+'</button></div>')}).join('')+C.card('Was der Coach weiss','','<p class="small mute">Schulzeiten, Ferien und dein Stand. Kalender, Stundenplan und Polar verbindest du unter «Mehr».</p><div class="stack2"><button class="btn wide" data-act="sched">Schule und Ferien</button><button class="btn wide" data-act="imp">Code einfügen</button></div>')+'</div>'}
+/* Eine Zeile pro Bereich, alles Weitere steht im Fenster dahinter */
+const fu=t=>{for(let i=0;i<9;i++){const k=add(TODAY,i),o=planOn(k).find(x=>x.tr===t&&!C.rec(k).done[x.id]);if(o)return [k,o]}};
+const gRow=(v,i,t,s,p)=>'<button class="gr" data-act="sh" data-v="'+v+'"><span class="ico">'+ic(i)+'</span><span class="sp"><b>'+esc(t)+'</b><small>'+esc(s)+'</small>'+(p==null?'':'<span class="bar"><i style="width:'+p+'%"></i></span>')+'</span>'+ic('right')+'</button>';
+function tracks(){const p=X().proj,l=[];
+ if(p&&p.steps&&TODAY<=p.due)l.push(gRow('tr:proj','book',p.t,Math.min(projN(),p.steps.length)+' von '+p.steps.length+' Schritten, '+(TODAY===p.due?'heute fällig':'noch '+pl(diff(TODAY,p.due),'Tag','Tage')),Math.min(100,projN()/p.steps.length*100)));
+ TK.forEach(t=>{const w=paused(t)?'':when(t);l.push(gRow('tr:'+t,TR[t].i,TR[t].n,paused(t)?'pausiert':w||status(t).split('. ')[0].replace(/\.$/,''),paused(t)||t==='fit'?null:share(t)))});
+ return C.card('Daran arbeitest du','',l.join(''))}
+function track1(t){if(t==='proj')return projCard();const f=paused(t)?null:fu(t);return C.card('Als Nächstes','<span>'+(paused(t)?'pausiert':when(t))+'</span>',(f?'<div class="nw"><span class="ico">'+ic(TR[t].i)+'</span><div class="sp"><h2>'+esc(f[1].t)+'</h2><p class="mute small">'+C.nice(f[0])+(f[1].time?', '+f[1].time+' Uhr':'')+', '+f[1].min+' Min.</p></div></div>':'<p class="mute">'+(paused(t)?'Dieser Bereich ruht.':'Nichts geplant.')+'</p>')+'<div class="bar" style="margin:12px 0 8px"><i style="width:'+share(t)+'%"></i></div><p class="small mute">'+esc(status(t))+'</p>'+path(t)+'<div class="row" style="margin-top:12px">'+(paused(t)?'':'<button class="btn pri sp" data-act="plAny" data-t="'+t+'">Jetzt üben</button>')+(t==='geld'?'<button class="btn" data-act="cash">Einnahme</button>':t==='eng'&&!paused(t)?'<button class="btn" data-act="plVerb">Verben</button>':'')+'<button class="btn" data-act="pause" data-t="'+t+'">'+(paused(t)?'Weitermachen':'Pause')+'</button></div>')}
 function schedSheet(){
  const hr=(X().hol||[]).concat([['','']]);
  C.openSheet(C.bh('Schule und Ferien')+'<p class="mute small">Wann bist du besetzt? In der restlichen Zeit plant der Coach. Leer heisst frei.</p><form data-form="sched">'+C.DL.map((d,i)=>{const u=usual(i),b=u?[hm(u[0][0]),hm(u[u.length-1][1])]:['',''];return '<div class="sc"><b>'+d+'</b><input type="time" name="a'+i+'" value="'+b[0]+'" aria-label="'+d+' von"><input type="time" name="b'+i+'" value="'+b[1]+'" aria-label="'+d+' bis"></div>'}).join('')+'<div class="fld">Ferien</div>'+hr.map((h,i)=>'<div class="sc h"><input type="date" name="f'+i+'" value="'+h[0]+'" aria-label="Ferien von"><input type="date" name="t'+i+'" value="'+h[1]+'" aria-label="Ferien bis"></div>').join('')+'<div class="stack2"><button class="btn pri wide">Speichern</button></div></form>')}
@@ -596,7 +616,7 @@ const clean=o=>Object.fromEntries(Object.entries(o||{}).filter(e=>e[0].split(':'
 const go=o=>{const r=C.day(TODAY);r.plan=(r.plan||[]).filter(x=>x.id!==o.id).concat(o);start(o.id);r.plan=r.plan.filter(x=>x!==o)};
 const ACT={
  plGo:d=>{beepInit();start(d.id)},plS2:d=>{const id=d.id;stopT();S=null;start(id)},
- plAny:d=>{beepInit();const n=today().find(o=>o.tr===d.t&&!C.rec(TODAY).done[o.id]);if(n)start(n.id);else go(extra(d.t))},
+ plAny:d=>{C.closeSheet();beepInit();const n=today().find(o=>o.tr===d.t&&!C.rec(TODAY).done[o.id]);if(n)start(n.id);else go(extra(d.t))},
  gap:d=>{beepInit();const m=+d.m,open=today().filter(o=>!C.rec(TODAY).done[o.id]),f=open.filter(o=>o.min<=m).sort((a,b)=>b.min-a.min)[0];if(f&&(m>5||f.min<=5))return start(f.id);
   const c=TK.filter(t=>!paused(t)&&t!=='fit'&&t!=='geld'),left=c.map(t=>[t,C.rec(TODAY).done['p:'+t+':'+TODAY]?1:0,count(t)]).sort((a,b)=>a[1]-b[1]||a[2]-b[2])[0];
   if(!left)return C.toast('Alle Bereiche sind pausiert.');go(extra(left[0],m,m<=15?(left[0]==='auto'&&m>5?'cmd':'q'):null))},
@@ -605,7 +625,7 @@ const ACT={
  plVor:()=>{S.F=[{y:'train',w:workout(S.o)}];S.i=0;S.vor=1;draw()},
  plW2:()=>{S.F=S.F[0].w.map(s=>Object.assign({y:'step'},s));S.i=0;draw()},
  plH:d=>{const f=S.F[S.i];readOut(f.e?f.e.x:f.c.hr,+d.r||.95)},
- lekGo:d=>{beepInit();const l=lekOf(d.id),t=l.id[0]==='e'?'eng':'bm',o={id:'p:'+t+':'+TODAY+':'+Date.now().toString(36),k:'plan',tr:t,area:TR[t].a,n:count(t),ty:'lek',min:30,xt:1};go(setLek(o,l))},
+ lekGo:d=>{C.closeSheet();beepInit();const l=lekOf(d.id),t=l.id[0]==='e'?'eng':'bm',o={id:'p:'+t+':'+TODAY+':'+Date.now().toString(36),k:'plan',tr:t,area:TR[t].a,n:count(t),ty:'lek',min:30,xt:1};go(setLek(o,l))},
  plSheet:d=>{const o=find(d.id),k=d.id.split(':')[2],dn=C.rec(k).done[d.id];C.openSheet(C.bh(esc(o.t))+'<p class="mute">'+C.nice(k)+(o.time?', '+o.time+' Uhr':'')+', '+o.min+' Minuten für '+TR[o.tr].n+'.</p>'+explain(o,1)+(dn||k<TODAY?'':'<label class="fld">Andere Uhrzeit<input type="time" id="plMv" value="'+(o.time||'')+'"></label>')+'<div class="stack2">'+(k===TODAY&&!dn?'<button class="btn pri wide" data-act="plGo2" data-id="'+esc(o.id)+'">'+ic('play')+' Los</button>':'')+(dn||k<TODAY?'':'<button class="btn wide" data-act="plMvS" data-id="'+esc(o.id)+'">Uhrzeit speichern</button><button class="linkbtn" data-act="skip" data-id="'+esc(o.id)+'">'+(k===TODAY?'Heute':'An diesem Tag')+' weglassen</button>')+'</div>')},
  plGo2:d=>{C.closeSheet();ACT.plGo(d)},
  plMvS:d=>{const t=$('plMv').value,k=d.id.split(':')[2];if(!t)return;if(k===TODAY&&mins(t)<nowM())return C.toast('Diese Zeit ist schon vorbei.');const x=X();x.mv=clean(x.mv);x.mv[d.id]=t;if(k===TODAY)C.day(k).psig='';C.saveL();C.closeSheet();C.render();C.toast('Verschoben. Der Rest passt sich an.')},
@@ -645,4 +665,4 @@ const FORM={
  plW:()=>S&&(S.F[S.i].ans?ACT.plN():ACT.plW()),plD:()=>ACT.plD(),
  sched:f=>{const d=new FormData(f),x=X(),s={},h=[];for(let i=0;i<7;i++){const a=d.get('a'+i),b=d.get('b'+i);const o=(x.sched||{})[i];s[i]=a&&b&&a<b?(o&&o[0]===a&&o[o.length-1]===b?o:[a,b]):null}for(let i=0;d.has('f'+i);i++){const a=d.get('f'+i),b=d.get('t'+i);if(a&&b&&a<=b)h.push([a,b])}x.sched=s;x.hol=h.sort();touch();C.closeSheet();C.render();C.toast('Gespeichert. Dein Plan ist neu gerechnet.')},
  cash:f=>{const d=new FormData(f),v=+d.get('f');if(!v)return;const x=X();x.geld=(x.geld||[]).concat({d:TODAY,f:v,h:+d.get('h')||0});C.saveL();C.closeSheet();C.render()}};
-return {night,tune,awake,ACT,FORM,TR,isPlan,find,planOn,today,now,tracks,holiday,load,start,why,ext,findExt,lineHtml,brief,fixed,daySum,slots,touch,week,rings,dock,dur,names:()=>TK.map(t=>[t,TR[t].n]),open:()=>!!S}};
+return {simple,sum1,track1,names1:t=>t==='proj'?(X().proj||{}).t||'':TR[t].n,night,tune,awake,ACT,FORM,TR,isPlan,find,planOn,today,now,tracks,holiday,load,start,why,ext,findExt,lineHtml,brief,fixed,daySum,slots,touch,week,rings,dock,dur,names:()=>TK.map(t=>[t,TR[t].n]),open:()=>!!S}};
