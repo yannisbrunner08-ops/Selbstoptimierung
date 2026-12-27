@@ -9,6 +9,7 @@ Gestaltung nach Instagram-Reels (Dezember 2026). Grundsatz: Die App plant selbst
 - `cal.js` – liest Kalender-Dateien (.ics): Wiederholungen, Stundenplan mit Zwischenstunden, Prüfungen. Nachprüfungen zählen nicht
 - `connect.js` – Verbindungen (iPhone-Kalender, schulNetz, Polar Flow), feste Termine und die Sonntagsabfrage
 - `plans.js` – das Fachwissen dazu (Übungen, Aufgaben, Karten, Texte). Hier darf nie etwas Persönliches stehen
+- `essay.js` – Aufsatz-Werkstatt: frei schreiben oder Foto, Übergabe an Claude zur Korrektur. Fotos bleiben auf dem Gerät
 - `app.css` – Aussehen, fünf Stile (Hell als Standard, Glut, Aurora, Berge, Violett)
 - `interview.js` – freiwillige Fragen (7 Kapitel) und kurze Abläufe wie der Wochenrückblick
 - `fonts/` – Schriften, damit alles offline geht
@@ -26,7 +27,7 @@ für heute und die nächsten 7 Tage. Dazu kommt `days[datum].tl`, der Tagesablau
 Die Funktion holt auch die verbundenen Kalender (`action: 'cal'`) und Polar (`action: 'polar'`, Rückkehr der Anmeldung per GET).
 Links, Schlüssel und Tokens liegen nur in der Tabelle `push_config` (`cal:<user>` mit `cals` als Liste und `school`, `polar:<user>`), die nur der Server lesen darf.
 
-Bei jeder Änderung an `app.js`, `app.css`, `cal.js`, `connect.js`, `coach.js`, `plans.js` oder `interview.js`: `?v=` in `index.html` und `sw.js` sowie `CACHE` in `sw.js` erhöhen.
+Bei jeder Änderung an `app.js`, `app.css`, `cal.js`, `connect.js`, `coach.js`, `plans.js`, `essay.js` oder `interview.js`: `?v=` in `index.html` und `sw.js` sowie `CACHE` in `sw.js` erhöhen.
 
 ## Persönlicher Stand
 Der Stand (Kraft, Lauftempo, Ferien) liegt nur in den Daten unter `learn.x.cfg` und `learn.x.hol`. Er kommt über «Ziele › Code einfügen»

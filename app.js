@@ -69,7 +69,7 @@ const goals=()=>P.goals.filter(g=>g.title);
 const HUB={$,esc,key,pad,add,diff,wdOf,monday,TODAY,clamp,pl,ic,DL,nice:k=>nice(k),DB:()=>DB,L:()=>L,P:()=>P,rec,day,goals,items,eventsOn:k=>eventsOn(k),todosOn:k=>todosOn(k),energy:k=>energy(k),card:(...a)=>card(...a),bh:t=>bh(t),openSheet:h=>openSheet(h),closeSheet:()=>closeSheet(),setDone:(...a)=>setDone(...a),saveL,saveDay,render:()=>render(),toast:m=>toast(m),
  put:o=>put(o),it:id=>it(id),habitsOn:k=>habitsOn(k),isDone:(x,k)=>isDone(x,k),chk:(x,k)=>chk(x,k),row:(x,k)=>row(x,k),parse:t=>parse(t),saveNew:p=>saveNew(p),hour:()=>hour(),WD,MON,DN,url:'https://rnwhtelkqzdiolamfqsc.supabase.co',
  soft:()=>{if($('sheet').hidden&&!coach.open())render(true)},week:m=>{view='woche';wOff=Math.round(diff(MON,monday(m))/7);wSel=m>TODAY?m:TODAY;render();scrollTo(0,0)},online:()=>!!(sb&&user),fn:body=>sb.functions.invoke('push',{body})};
-const coach=Coach(HUB),connect=Connect(HUB,coach);
+const coach=Coach(HUB),connect=Connect(HUB,coach),essay=Essay(HUB);
 
 /* Übernahme aus der alten App: nur, was er selbst geschrieben hat (Muss-Aufgaben, Termine dieser Woche).
    Die automatisch erzeugten Aufgaben (Lippenlesen usw.) kommen nicht mehr vor. */
@@ -240,7 +240,7 @@ function vLernen(){
  return head2('Lernen','Wähl ein Fach. Alles ist vorbereitet.')+'<div class="tabs" role="group" aria-label="Fach">'+['eng','bm','auto'].map(t=>'<button data-act="lt1" data-t="'+t+'" class="'+(t===lT?'on':'')+'" aria-pressed="'+(t===lT)+'">'+coach.names1(t)+'</button>').join('')+'</div>'
   +'<div class="c2 l"><div class="ls"><section class="tr"><div class="t1"><span>'+ic('pfeife')+'</span><div><b>Dein Trainer</b><p>'+esc(S.say)+'</p></div></div><div class="t2"><h2>'+esc(S.h)+'</h2><div><span>'+esc(S.a)+'</span><span>'+esc(S.b)+'</span></div></div></section>'
   +'<div class="two"><button class="go2" data-act="'+S.act+'" data-id="'+esc(S.id)+'" data-t="'+lT+'">'+S.btn+'</button></div><div class="two lk">'+(lT==='eng'&&!S.off?'<button data-act="plVerb">Nur Verben üben</button>':'')+(S.off?'':'<button data-act="pause" data-t="'+lT+'">Fach pausieren</button>')+'</div>'
-  +'<section class="box2 wk2"><h2>'+(S.miss.length?'Das vergisst du oft':'Das sitzt noch nicht')+'</h2>'+weak+'</section></div>'
+  +(lT==='eng'?essay.box():'')+'<section class="box2 wk2"><h2>'+(S.miss.length?'Das vergisst du oft':'Das sitzt noch nicht')+'</h2>'+weak+'</section></div>'
   +'<section class="box2 lw">'+(S.all?'<div class="hh"><h2>Dein Lernweg</h2><span>'+S.done+' von '+S.all+' Lektionen</span></div>'+wayL(sh)+(lAll?'':'<p class="mu">'+(rest?'Danach noch '+pl(rest,'Lektion','Lektionen')+'. ':'')+esc(S.end)+'</p>')+(more>0||lAll?'<button class="linkbtn" data-act="lAll">'+(lAll?'Weniger zeigen':'Alle Lektionen zeigen')+'</button>':'')
    :'<h2>Das kommt als Nächstes</h2>'+(S.next.length?wayL(S.next):'<p class="mu">Gerade ist nichts geplant.</p>')+'<p class="mu">'+esc(S.status)+'</p>')+'</section></div>'}
 
@@ -377,7 +377,7 @@ function setDone(x,k,on){const r=day(k);
  if(x.target){r.cnt=r.cnt||{};r.cnt[x.id]=on?Math.max(x.target,r.cnt[x.id]||0):0}
  cr.c=Math.max(0,cr.c+(on?1:-1));const s=stat(k);r.g=s.d;r.m=s.n;r.n=s.d;saveDay(k)}
 const openSheet=h=>{shv=null;$('box').innerHTML=h;$('sheet').hidden=false;$('box').scrollTop=0;document.body.style.overflow='hidden'};
-function closeSheet(){shv=null;$('sheet').hidden=true;$('box').innerHTML='';document.body.style.overflow=''}
+function closeSheet(){const es=essay.isOpen();essay.leave();shv=null;$('sheet').hidden=true;$('box').innerHTML='';document.body.style.overflow='';if(es)render(true)}
 const bh=t=>'<div class="bh"><h2>'+t+'</h2><button class="x" data-act="close" aria-label="Schliessen">'+ic('x')+'</button></div>';
 let ed=null,pend=[];
 const chips=(name,opts,cur)=>'<div class="chips">'+opts.map(([v,l])=>'<button type="button" data-act="chip" data-n="'+name+'" data-v="'+esc(v)+'" class="'+(String(cur==null?'':cur)===String(v)?'on':'')+'">'+esc(l)+'</button>').join('')+'</div>';
@@ -512,7 +512,7 @@ const ACT={
  off:()=>{const r=day(TODAY);r.off=!r.off;saveDay(TODAY);closeSheet();render();toast(r.off?'Ausfalltag. Deine Serie bleibt, der Antreiber schweigt.':'Ausfalltag aufgehoben.')},
  ice:()=>{if(cr.c<10){toast('Du brauchst 10 Credits. Jede erledigte Sache gibt einen.');return}if(cr.ice>=2){toast('Mehr als 2 gehen nicht.');return}cr.c-=10;cr.ice++;saveDay(TODAY);profile()},
  sync:async()=>{await pull();profile();toast('Synchronisiert.')},out:()=>signOut()};
-document.addEventListener('click',e=>{if(e.target===$('sheet')){closeSheet();return}const b=e.target.closest('[data-act]');if(!b){const c=e.target.closest('.dy');if(c&&c.dataset.drop>=TODAY)editor({id:uid('e'),k:'event',date:c.dataset.drop});return}if(b.tagName==='BUTTON')e.preventDefault();flushText();(ACT[b.dataset.act]||coach.ACT[b.dataset.act]||connect.ACT[b.dataset.act])(b.dataset,b)});
+document.addEventListener('click',e=>{if(e.target===$('sheet')){closeSheet();return}const b=e.target.closest('[data-act]');if(!b){const c=e.target.closest('.dy');if(c&&c.dataset.drop>=TODAY)editor({id:uid('e'),k:'event',date:c.dataset.drop});return}if(b.tagName==='BUTTON')e.preventDefault();flushText();(ACT[b.dataset.act]||coach.ACT[b.dataset.act]||connect.ACT[b.dataset.act]||essay.ACT[b.dataset.act])(b.dataset,b)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sheet').hidden)closeSheet();if(e.key==='Enter'&&e.target.id==='edT'){e.preventDefault();ACT.edSave()}});
 const fixMore=()=>P.goals.forEach((g,i)=>{g.more=i<P.goals.length-1?'Ja, noch ein Ziel':'Nein, das sind alle'});
 document.addEventListener('submit',e=>{const f=e.target,n=f.dataset.form;if(!n)return;e.preventDefault();{const h=coach.FORM[n]||connect.FORM[n];if(h){h(f);return}}const v=(new FormData(f).get('t')||'').trim();
