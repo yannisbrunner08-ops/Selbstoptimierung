@@ -70,13 +70,10 @@ async function refresh(force){
  if(c.plug)getPlug().then(()=>C.soft()).catch(()=>{}); /* zuerst: geht am schnellsten */
  try{await Promise.all([url(c.cal)||url(c.school)?getCal():0,c.polar?getPolar():0]);C.soft()}catch(e){}}
 
-/* ---------- Karte unter «Mehr» ---------- */
+/* ---------- Termine und Stand der Verbindungen ---------- */
 const fixes=()=>C.items().filter(x=>x.k==='fix');
 const fixT=x=>(x.wd||[]).map(d=>DN[d]).join(' und ')+(x.time?', '+x.time+(x.to?' bis '+x.to:'')+' Uhr':'')+(x.from&&x.from>TODAY?', ab '+C.nice(x.from):'')+(x.until?', bis '+C.nice(x.until):'');
-const count=()=>{const c=con();return [c.cal,c.school,c.polar==='ok',c.plug].filter(Boolean).length};
-function links(){
- const c=con(),r=(i,t,s,a,on)=>'<div class="it"><span class="ico">'+ic(i)+'</span><button class="tx" data-act="'+a+'">'+t+'<small>'+esc(s)+'</small></button><span class="st'+(on?' on':'')+'">'+(on?'verbunden':'verbinden')+'</span></div>';
- return C.card('','',r('cal','Deine Kalender',c.cal?found('cal'):'Deine Termine kommen von selbst in den Plan','conCal',c.cal)+r('brain','Stundenplan und Prüfungen',c.school?found('school'):'Abo aus schulNetz','conSchool',c.school)+r('gym','Polar Flow',c.polar==='ok'?'Training und Schlaf kommen von selbst':c.polar?'Noch nicht angemeldet':'Training und Schlaf','conPolar',c.polar==='ok')+r('moon','Ladekabel am Bett',c.plug?'Meldet von selbst, wann du schläfst und aufstehst':'Wecker nach 8 Stunden und Tag ab dem Aufstehen','conPlug',c.plug))}
+const state=()=>{const c=con();return {cal:!!c.cal,school:!!c.school,polar:c.polar==='ok',plug:!!c.plug,n:fixes().length+C.items().filter(x=>x.k==='event'&&x.date>=TODAY).length}};
 function terms(){return mine()+C.card('Als Liste einfügen','','<p class="mute small" style="margin-bottom:10px">Eine Zeile pro Termin, einmalig oder jede Woche. Du kannst auch eine ganze Liste einfügen.</p><form data-form="fixAdd"><textarea name="t" class="grow" rows="5" aria-label="Termine, eine Zeile pro Termin" placeholder="Jeden Dienstag 19 bis 20:30 Uhr Fussballtraining&#10;Match Samstag 14 Uhr&#10;12.1. 16:30 Zahnarzt"></textarea><button class="btn pri wide" style="margin-top:8px">Alle eintragen</button></form>')}
 /* Was schon eingetragen ist: zuerst jede Woche, dann die nächsten einzelnen Termine */
 let allEv=false;
@@ -102,7 +99,7 @@ const msg=(t,e)=>{if($('conMsg')){$('conMsg').textContent=t;$('conMsg').classLis
 const CB=()=>C.url+'/functions/v1/push';
 function polarSheet(){
  const s=con().polar;
- C.openSheet(C.bh('Polar Flow')+(s==='ok'?'<p class="mute">Verbunden. Neue Trainings haken sich selbst ab, dein Schlaf steht unter «Mehr». Es kommt nur, was deine Uhr nach dem Verbinden überträgt.</p><p class="msg" id="conMsg" role="status"></p><div class="stack2"><button class="btn pri wide" data-act="polNow">Jetzt abrufen</button><button class="linkbtn" data-act="polOff">Verbindung trennen</button></div>'
+ C.openSheet(C.bh('Polar Flow')+(s==='ok'?'<p class="mute">Verbunden. Neue Trainings haken sich selbst ab, dein Schlaf steht unter «Einstellungen». Es kommt nur, was deine Uhr nach dem Verbinden überträgt.</p><p class="msg" id="conMsg" role="status"></p><div class="stack2"><button class="btn pri wide" data-act="polNow">Jetzt abrufen</button><button class="linkbtn" data-act="polOff">Verbindung trennen</button></div>'
   :step(['Öffne <a class="tl" target="_blank" rel="noopener" href="https://admin.polaraccesslink.com">admin.polaraccesslink.com</a> und melde dich mit deinem Polar-Konto an.','Erstelle dort einen Client. Der Name ist egal. Bei der Rückkehr-Adresse (Redirect URL) fügst du die Adresse hier unten ein.','Kopiere «Client ID» und «Client Secret» in die beiden Felder.'])
   +'<button class="btn wide" data-act="polCopy">Rückkehr-Adresse kopieren</button><form data-form="polar"><label class="fld">Client ID<input class="in" name="id" autocomplete="off" autocapitalize="off" spellcheck="false"></label><label class="fld">Client Secret<input class="in" name="secret" type="password" autocomplete="off"></label><div class="stack2"><button class="btn pri wide">Weiter zur Anmeldung bei Polar</button></div></form><p class="msg" id="conMsg" role="status"></p><div id="polGo"></div>'))}
 let plugL='';
@@ -190,4 +187,4 @@ document.addEventListener('change',async e=>{const n=e.target.dataset&&e.target.
 document.addEventListener('input',e=>{const t=e.target;if(t.classList&&t.classList.contains('grow')){t.style.height='auto';t.style.height=Math.min(t.scrollHeight+2,innerHeight*.6)+'px'}});
 /* Rückkehr von der Anmeldung bei Polar */
 const back=h=>{const m={ok:'Polar ist verbunden.',abgelaufen:'Die Anmeldung hat zu lange gedauert. Versuch es nochmals.',zustimmung:'Polar braucht noch deine Zustimmung. Bestätige sie im Polar-Konto und versuch es nochmals.',fehler:'Polar hat die Anmeldung abgelehnt. Prüfe Client ID und Secret.'}[h];if(!m)return;C.toast(m);if(h==='ok'){con().polar='ok';C.saveL()}};
-return {ACT,FORM,getPlug,links,terms,count,refresh,extSheet,pill,back,sunday,hiddenN:()=>(X().hide||[]).length,takePolar}};
+return {ACT,FORM,getPlug,terms,state,refresh,extSheet,pill,back,sunday,hiddenN:()=>(X().hide||[]).length,takePolar}};
