@@ -28,6 +28,8 @@ function ext(k){
  ['school','cal'].forEach(n=>(src(n).ev||[]).filter(e=>e.d===k).forEach((e,i)=>{if(hidden(e.t)||have.some(h=>twin(h,e))||out.some(h=>twin(h,e)))return;out.push({id:'c:'+n+':'+k+':'+i,k:'event',t:e.t,date:k,time:e.time,to:e.to,src:n,c:e.c,ex:e.ex,over:e.over,area:'frei'})}));
  return out}
 const findExt=id=>ext(id.split(':')[2]).find(x=>x.id===id);
+/* Ferien: läuft gerade [1, letzter Tag] oder kommt noch [0, erster Tag] */
+const holNext=()=>{const h=(X().hol||[]).concat(sch().hol||[]).filter(h=>h[1]>=TODAY).sort((a,b)=>a[0]<b[0]?-1:1)[0];return h?h[0]<=TODAY?[1,h[1]]:[0,h[0]]:null};
 const holiday=k=>(X().hol||[]).concat(sch().hol||[]).some(h=>k>=h[0]&&k<=h[1])||/ferien/i.test((C.L().wp[monday(k)]||{}).mode||'');
 const festive=k=>['12-25','01-01'].includes(k.slice(5)),eve=k=>['12-24','12-31'].includes(k.slice(5)); /* eve: keine Schule, aber bis zum Fest ein normaler, kürzerer Tag */
 /* Besetzte Zeit an diesem Tag: Liste von [von, bis] in Minuten. Dazwischen liegen Zwischenstunden. */
@@ -289,19 +291,6 @@ function dayline(k){
 const ICO={go:'clock',calm:'moon',school:'brain',meal:'leaf',wake:'sun',bed:'moon',event:'clock',polar:'ok'};
 /* «Englisch: Verben konjugieren» wird zu Fach und Inhalt, damit man das Fach auf einen Blick sieht */
 const two=o=>{const m=o.tr==='all'?null:/^([^:]{3,40}): (.+)$/.exec(o.t);return m?[m[1],m[2]]:[o.t,o.tr==='fit'?o.sub||'':'']};
-/* Der Tag aufs Wesentliche gekürzt: Termine, Schule und Blöcke für deine Ziele. Kleines und Vergangenes ist zugeklappt */
-function simple(k){
- const D=dayline(k),nw=k===TODAY?nowM():-1,big=[],neb=[],old=[];
- D.L.forEach(l=>{const x=l.x,ck=l.y==='plan'||l.y==='item',dn=ck&&C.isDone(x,k);if(l.y==='plan'&&x.tr==='all'){neb.push(l);return}if(!['event','school','plan','item','polar'].includes(l.y))return;(dn||l.y==='polar'||!ck&&nw>=l.b?old:big).push(l)});
- const li=l=>{const x=l.x,ck=l.y==='plan'||l.y==='item',dn=ck&&C.isDone(x,k)||l.y==='polar',w=l.y==='plan'?two(x):[l.t,l.y==='event'&&l.go!=null&&nw<l.go?'los um '+hm(l.go):''],tap=l.y==='plan'?'plSheet':l.y==='event'||l.y==='item'?'edit':l.y==='school'?'sched':'';
-  return '<li class="'+l.y+(dn?' done':'')+(l.a<=nw&&nw<l.b?' cur':'')+'"><time>'+(x&&x.all?'Ganzer<small>Tag</small>':hm(l.a%1440)+'<small>'+(l.y==='event'||l.y==='school'?'bis '+(x&&x.to||hm(l.b%1440)):l.b-l.a+' Min.')+'</small>')+'</time>'+(tap?'<button class="tx" data-act="'+tap+'" data-id="'+esc(x?x.id:'')+'">':'<div class="tx">')+'<b>'+esc(w[0])+'</b>'+(w[1]?'<small>'+esc(w[1])+'</small>':'')+(tap?'</button>':'</div>')+(ck?C.chk(x,k):'<span class="ico"></span>')+'</li>'},ol=a=>'<ol class="dl sl">'+a.map(li).join('')+'</ol>',fold=(t,a)=>a.length?'<details class="path" data-fold="'+t[0]+'"'+(open1[t[0]]?' open':'')+'><summary>'+t+'</summary>'+a+'</details>':'';
- const nd=neb.filter(l=>C.isDone(l.x,k)).length;
- return (D.day.length?'<div class="chips dayc">'+D.day.map(x=>'<button data-act="edit" data-id="'+esc(x.id)+'">'+esc(x.t)+'</button>').join('')+'</div>':'')+(big.length?ol(big):'<p class="empty">'+(old.length?'Alles Wichtige ist geschafft.':'Nichts Wichtiges geplant.')+'</p>')+D.loose.map(x=>C.row(x,k)).join('')
-  +fold('Kleines nebenbei, '+(k<=TODAY?nd+' von '+neb.length:neb.length),neb.length?ol(neb):'')+fold('Erledigt und vorbei, '+old.length,old.length?ol(old):'')
-  +'<button class="linkbtn" data-act="sh" data-v="day:'+k+'">Ganzer Ablauf mit Essen und Schlafen</button>'}
-const open1={};document.addEventListener('toggle',e=>{const f=e.target.dataset&&e.target.dataset.fold;if(f)open1[f]=e.target.open},true);
-/* Zahl der wichtigen Sachen: gemacht und total */
-const sum1=k=>{const l=planOn(k).filter(o=>o.tr!=='all').concat(C.todosOn(k));return [l.filter(x=>C.isDone(x,k)).length,l.length]};
 function lineHtml(k){
  const D=dayline(k),nw=k===TODAY?nowM():-1,cur=D.L.filter(l=>l.a<=nw&&nw<l.b&&l.y!=='free').pop();
  return (D.day.length?'<div class="chips dayc">'+D.day.map(x=>'<button data-act="edit" data-id="'+esc(x.id)+'">'+esc(x.t)+'</button>').join('')+'</div>':'')+'<ol class="dl">'+D.L.map(l=>{
@@ -348,13 +337,64 @@ function say2(L,c){
  return a&&b.split('. ').length<3&&left.length>1&&!go?a+' '+b:b}
 /* Lernzeit eines Tages in Minuten. r.mi ist gemessen, sonst zählt die geplante Dauer */
 const LERN=['proj','eng','bm','auto'];
-const learnMin=k=>{const r=C.rec(k),m={};(r.list||[]).forEach(x=>m[x.id]=x.m);(r.plan||[]).forEach(o=>m[o.id]=o.min);return Object.keys(r.done||{}).filter(i=>isPlan(i)&&LERN.includes(track(i))).reduce((s,i)=>s+((r.mi||{})[i]||m[i]||30),0)};
+const minBy=k=>{const r=C.rec(k),m={},o={};(r.list||[]).forEach(x=>m[x.id]=x.m);(r.plan||[]).forEach(x=>m[x.id]=x.min);Object.keys(r.done||{}).filter(i=>isPlan(i)&&track(i)!=='all').forEach(i=>{const t=track(i);o[t]=(o[t]||0)+((r.mi||{})[i]||m[i]||30)});return o};
+const learnMin=k=>{const o=minBy(k);return LERN.reduce((s,t)=>s+(o[t]||0),0)};
 const learnPlan=()=>planOn(TODAY).filter(o=>LERN.includes(o.tr)).reduce((s,o)=>s+o.min,0);
 /* Kleine Dinge von heute, das Tägliche zuerst */
 const small=()=>planOn(TODAY).filter(o=>o.tr==='all').sort((a,b)=>(a.mini?1:0)-(b.mini?1:0));
 const projT=()=>{const p=X().proj;return p&&p.steps&&TODAY<=p.due&&!paused('proj')?{t:p.t,d:diff(TODAY,p.due),n:Math.min(projN(),p.steps.length),of:p.steps.length}:null};
-/* Lernen: ein Kasten pro Fach mit dem nächsten Block und dem ganzen Lernweg */
-const learn=()=>['eng','bm','auto'].map(t=>'<div class="lrn"><h2>'+TR[t].n+'</h2>'+track1(t)+'</div>').join('');
+
+/* ---------- Woche, Ziele, Lernen: Daten für die Seiten in app.js ---------- */
+const dayL=k=>{const n=diff(TODAY,k);return n===0?'heute':n===1?'morgen':n>1&&n<7?C.DL[wdOf(k)]:C.nice(k).replace(/\.$/,'')};
+const whenL=f=>dayL(f[0])+(f[0]===TODAY&&f[1].time?', '+f[1].time:'');
+/* Die nächsten offenen Blöcke eines Bereichs: [Tag, Block] */
+const upc=(t,n,max)=>{const out=[];if(!paused(t))for(let i=0;i<=max&&out.length<n;i++){const k=add(TODAY,i);planOn(k).forEach(o=>{if(o.tr===t&&out.length<n&&!C.rec(k).done[o.id])out.push([k,o])})}return out};
+const names1=t=>t==='proj'?(X().proj||{}).t||TR.proj.n:TR[t].n;
+/* Jedes Ziel mit Tagen, Stand und nächstem Schritt. Was zuerst fällig ist, steht zuoberst; Bereiche ohne Datum am Schluss */
+function targets(){
+ const p=projT(),L=[],G=C.goals(),used={},all=C.P().goals;
+ const nx=t=>{const f=upc(t,1,14)[0];return paused(t)?{when:'pausiert'}:f?{when:whenL(f),t:nameOf(f[1])[0]}:{when:''}};
+ if(p)L.push({v:'tr:proj',tr:'proj',t:p.t,d:p.d,p:p.n/p.of*100,s:p.n+' von '+p.of+' Schritten',nx:p.n<p.of?nx('proj'):{when:'alles gemacht'}});
+ G.forEach(g=>{const sh=g.short||'',n=!sh||sh.length===14&&g.title.startsWith(sh)?g.title:sh;if(p&&n.toLowerCase().includes(p.t.toLowerCase()))return;const t=TK.find(x=>!used[x]&&goalOf(x)===g),i=all.indexOf(g);if(t)used[t]=1;
+  const ms=[1,2,3].map(j=>g.miles&&g.miles['m'+j]?{t:g.miles['m'+j],d:g.miles['d'+j]}:null).filter(x=>x&&(!x.d||x.d>=TODAY))[0];
+  L.push({v:'goal:'+i,i,tr:t,off:t&&paused(t),t:n,d:g.date?diff(TODAY,g.date):null,p:g.now||0,s:(g.now||0)+'% geschafft',nx:t?nx(t):ms?{t:ms.t,when:ms.d?dayL(ms.d):''}:{when:''}})});
+ const W=week(monday(TODAY));TK.filter(t=>!used[t]).forEach(t=>L.push({v:'tr:'+t,tr:t,off:paused(t),t:TR[t].n,d:null,free:1,p:t==='fit'?(W.fit.n?W.fit.d/W.fit.n*100:0):share(t),s:t==='fit'?(W.fit.n?W.fit.d+' von '+W.fit.n+' diese Woche':'Diese Woche keins geplant'):status(t).split('. ')[0].replace(/\.$/,''),nx:nx(t)}));
+ const r=x=>x.off?3:x.d==null?2:x.d<0?4:0;return L.sort((a,b)=>r(a)-r(b)||(a.d==null?0:a.d-b.d))}
+/* Der Weg zum dringendsten Ziel: das zuletzt Erledigte und die nächsten vier Schritte. [Zustand, Text, rechts] */
+function way1(x){
+ const t=x.tr;if(!t)return [];
+ if(t==='proj'){const S=X().proj.steps,n=projN(),U=upc('proj',8,14);return S.map((a,i)=>[i<n?'ok':i===n?'nx':'',a[0],i<n?'erledigt':((f=>f?whenL(f):'')(U.find(f=>f[1].i===i)))]).slice(Math.max(0,n-1),n+4)}
+ return upc(t,5,28).map((f,i)=>[i?'':'nx',nameOf(f[1])[0],whenL(f)])}
+function urgent(x){
+ if(x.tr==='proj'){const p=projT(),left=p.of-p.n;return left<=0?'Alle '+p.of+' Schritte sind gemacht. Stark.':x.s+' sind gemacht. '+(p.d===0?'Heute ist Abgabe.':'Mit '+pl(Math.ceil(left/p.d),'Schritt','Schritten')+' pro Tag schaffst du es.')}
+ return x.s+'. '+(x.off?'Dieser Bereich ruht gerade.':x.tr?'Jeder Block im Plan bringt dich näher.':'Trag den nächsten Schritt ein, dann kommt er in deinen Tag.')}
+/* Trainer-Satz zur Woche. Feste Regeln: Abgabe, Prüfung, sonst was am meisten vorkommt */
+function weekSay(ks){
+ const p=X().proj,due=p&&p.steps&&!paused('proj')&&ks.includes(p.due)&&p.due>=TODAY,B=ks.filter(k=>k>=TODAY).flatMap(k=>planOn(k)).filter(o=>o.tr!=='all'),n={};
+ if(ks[6]<TODAY){const m=ks.reduce((s,k)=>s+learnMin(k),0);return m?'Diese Woche ist vorbei. Du hast '+dur(m)+' gelernt.':'Diese Woche ist vorbei.'}
+ if(diff(TODAY,ks[0])>28)return 'So weit voraus plane ich noch nicht. Termine kannst du schon eintragen.';
+ B.forEach(o=>n[o.tr]=(n[o.tr]||0)+1);const top=Object.entries(n).filter(e=>e[0]!=='proj').sort((a,b)=>b[1]-a[1])[0];
+ if(due)return (p.due===TODAY?'Heute':'Am '+C.DL[wdOf(p.due)])+' ist Abgabe von «'+p.t+'». Bis dahin geht das vor'+(wdOf(p.due)<6?', danach kommt wieder mehr anderes.':'.');
+ const ex=ks.filter(k=>k>=TODAY).flatMap(k=>own().filter(x=>x.date===k&&EXAM.test(x.t)&&!NOEX.test(x.t)))[0];
+ if(ex)return (ex.date===TODAY?'Heute':'Am '+C.DL[wdOf(ex.date)])+' ist «'+ex.t+'». '+(ex.date===TODAY?'Du schaffst das.':'In den Tagen davor übst du dafür.');
+ if(n.proj)return '«'+p.t+'» geht diese Woche vor. Danach '+(top?'kommt am meisten '+TR[top[0]].n+'.':'hast du frei.');
+ return top?pl(B.length,'Block ist','Blöcke sind')+' geplant, am meisten für '+TR[top[0]].n+'. Halte dich an den Plan, mehr braucht es nicht.':'Noch nichts geplant. Trag deine Termine ein, den Rest plane ich.'}
+/* Lernen: ein Fach mit der nächsten Lektion, dem, was noch wackelt, und dem ganzen Lernweg */
+const wayEnd=t=>{if(!LEK[t])return null;let end=null;const op=openL(t);if(op.length&&!paused(t)){const s=new Set(op.map(l=>l.id));for(let i=0;i<=28&&s.size;i++){const k=add(TODAY,i);planOn(k).forEach(o=>{if(o.lk&&s.delete(o.lk)&&!s.size)end=k})}}return end};
+function subject(t){
+ const L=LEK[t],all=L?L():[],op=L?openL(t):[],q=Q(),d=t==='auto'?driveTest(TODAY):dateOf(t),left=d?diff(TODAY,d):null,off=paused(t),td=today().filter(o=>o.tr===t&&!C.rec(TODAY).done[o.id]);
+ let r;const ex=left!=null&&left>0?'Noch '+pl(left,'Tag','Tage')+' bis zur Prüfung':'';
+ if(op.length){const l=op[0],o=td.find(o=>o.lk===l.id),pw=left>7?Math.ceil(op.length/(left/7)):0;
+  r={h:l.t,a:'Lektion '+(all.indexOf(all.find(x=>x.id===l.id))+1)+' von '+all.length,b:(o?o.min:30)+' Min.',btn:'Lektion starten',act:o?'plGo':'lekGo',id:o?o.id:l.id,
+   say:(ex?ex+', '+pl(op.length,'Lektion fehlt','Lektionen fehlen')+'. '+(pw?'Mit '+(pw===1?'einer':pw)+' pro Woche schaffst du alle.':''):all.length===op.length?'Fang hier an. Alles, was du brauchst, ist drin.':(all.length-op.length)+' Lektionen hast du schon. Weiter geht es mit dieser.')+(o&&o.time?' Heute um '+o.time+' steht sie im Plan.':'')}}
+ else{const f=upc(t,1,9)[0];r={h:f?nameOf(f[1])[0]:TR[t].n,a:f?(f[0]===TODAY?'Heute':f[0]===add(TODAY,1)?'Morgen':dayL(f[0]))+(f[1].time?', '+f[1].time+' Uhr':''):'',b:f?f[1].min+' Min.':'',btn:'Jetzt üben',act:'plAny',id:'',say:(ex?ex+'. ':'')+(L?'Alle Lektionen sind gemacht. Jetzt wiederholst du, was noch wackelt.':'Kurz und oft bringt hier am meisten.')}}
+ if(off)Object.assign(r,{say:'Dieses Fach ruht gerade. Es kommt nicht in deinen Plan.',btn:'Weitermachen',act:'pause'});
+ const cards=L?DECK[t]():[],bad=all.map(l=>{const c=cards.filter(x=>q[x.id]&&l.own(x));return {t:l.t,id:l.id,p:c.length?Math.round(c.reduce((s,x)=>s+Math.min(2,q[x.id][0]),0)/c.length/2*100):100}}).filter(x=>x.p<80).sort((a,b)=>a.p-b.p).slice(0,3);
+ const end=wayEnd(t),done=all.filter(l=>lekD(l.id));
+ return Object.assign(r,{off,bad,miss:t==='auto'?Object.entries(X().miss||{}).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,3):[],all:all.length,done:done.length,
+  way:done.map(l=>['ok',l.t,'gemacht',l.id,l.f?PL.BM[l.f].n:'']).concat(op.map((l,i)=>[i?'':'nx',l.t,i?'30 Min.':'jetzt dran',l.id,l.f?PL.BM[l.f].n:''])),
+  next:L?[]:upc(t,6,21).map((f,i)=>[i?'':'nx',nameOf(f[1])[0],whenL(f)]),status:L?'':status(t),
+  end:end?'So wie geplant bist du am '+ +end.slice(8)+'. '+['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'][+end.slice(5,7)-1]+' mit allen durch.':''})}
 
 /* Kurzfassung für die Mitteilung am Morgen */
 const brief=k=>dayline(k).L.filter(l=>['school','event','plan','item'].includes(l.y)&&!(l.x&&l.x.mini)&&!(l.y==='item'&&l.x.k==='habit')).map(l=>hm(l.a)+' '+l.t);
@@ -591,11 +631,6 @@ document.addEventListener('input',e=>{if(e.target.id==='plTx')wc()});
 
 /* ---------- Ansichten ---------- */
 const when=t=>{const d=t==='auto'?driveTest(TODAY):dateOf(t);if(!d)return '';const n=diff(TODAY,d);return n<0?'vorbei':n===0?'heute':'noch '+pl(n,'Tag','Tage')};
-function why(){const k=TODAY,b=block(k),e=examFor(k),f=form(),x=[];
- if(low(k))return 'Wenig Energie: Ich habe heute alles gekürzt.';
- if(e)x.push('«'+e.t+'» ist in '+pl(diff(k,e.date),'Tag','Tagen')+', das geht vor.');
- else x.push(b?'Vor und nach der Schule ist Platz, dazwischen nur in Zwischenstunden.':festive(k)?'Feiertag: ein kleiner Plan reicht.':holiday(k)?'Du hast Ferien, darum ist mehr Platz.':'Du hast heute frei, darum ist mehr Platz.');
- if(done7().n<12)x.push('Die ersten Tage plane ich bewusst etwas weniger, danach kommt von selbst mehr dazu.');else if(f<0)x.push('Letzte Woche war es zu viel, darum weniger pro Tag.');if(f>0)x.push('Letzte Woche lief stark, darum kommt etwas dazu.');return x.join(' ')}
 const money=()=>{const l=X().geld||[],s=l.reduce((a,x)=>a+x.f,0),h=l.reduce((a,x)=>a+(x.h||0),0),c=cfg('geld'),g=goalOf('geld'),by=c.by||g&&g.date;return {s,h,goal:c.goal,by,wk:c.goal&&by&&by>TODAY?Math.max(0,(c.goal-s)/Math.max(1,diff(TODAY,by)/7)):null}};
 function status(t){
  if(t==='fit'){const c=fitLv();if(!(X().cfg||{}).fit)return 'Deinen Stand kenne ich hier noch nicht. Füg unten den Code ein, bis dahin rechne ich vorsichtig.';return pl(count('fit'),'Training','Trainings')+' erledigt. Stand: '+c.push+' Liegestütze am Stück, Intervalle '+c.int+' Mal 500 m mit Pace '+pace(c.fast)+'.'}
@@ -608,8 +643,7 @@ const share=t=>t==='fit'?clamp(count('fit')%24/24*100,3,100):t==='geld'?(money()
 function path(t){
  if(t==='geld'){const l=cfg('geld').way==='job'?PL.JOB:PL.BIZ,i=bizAt(count('geld')),n=count('geld')+(cfg('geld').st||0);return '<details class="path"><summary>Alle Schritte ansehen, '+Math.min(n,l.length)+' von '+l.length+' gemacht</summary><ol>'+l.map((x,j)=>'<li class="'+(j<n?'ok':j===i?'nx':'')+'"><span>'+(j<n?'✓':j+1)+'</span><p>'+esc(x[0])+'</p></li>').join('')+'</ol></details>'}
  if(!LEK[t])return '';
- const all=LEK[t](),op=openL(t),d=dateOf(t);let end=null;
- if(op.length&&!paused(t)){const s=new Set(op.map(l=>l.id));for(let i=0;i<=28&&s.size;i++){const k=add(TODAY,i);planOn(k).forEach(o=>{if(o.lk&&s.delete(o.lk)&&!s.size)end=k})}}
+ const all=LEK[t](),op=openL(t),d=dateOf(t),end=wayEnd(t);
  const say2=!op.length?'Alle Lektionen sind gemacht. Jetzt wird wiederholt, was noch wackelt.':end?'So wie es geplant ist, bist du '+C.nice(end).replace(/^(Heute|Morgen)$|^/,x=>x?x.toLowerCase():'am ')+' mit allen Lektionen durch.'+(d&&d>end?' Danach bleiben '+pl(diff(end,d),'Tag','Tage')+' zum Wiederholen.':''):'';
  return '<details class="path"><summary>Dein Lernweg, '+(all.length-op.length)+' von '+all.length+' Lektionen</summary>'+(say2?'<p class="small mute">'+esc(say2)+'</p>':'')+'<ol>'+all.map((l,j)=>'<li class="'+(lekD(l.id)?'ok':op[0]&&op[0].id===l.id?'nx':'')+'"><button data-act="lekGo" data-id="'+l.id+'"><span>'+(lekD(l.id)?'✓':j+1)+'</span><p>'+(l.f?'<small>'+PL.BM[l.f].n+'</small>':'')+esc(l.t)+'</p></button></li>').join('')+'</ol></details>'}
 /* Eine Woche pro Ziel: geplante und erledigte Blöcke, dazu die Minuten. r.mi sind gemessene Minuten, sonst zählt die geplante Dauer */
@@ -619,19 +653,10 @@ function week(m){const W={};TK.forEach(t=>W[t]={d:0,n:0,m:0});
   for(const id of new Set([...Object.keys(l),...Object.keys(done)])){const w=isPlan(id)&&W[track(id)];if(!w)continue;w.n++;if(done[id]){w.d++;w.m+=(r.mi||{})[id]||l[id]||pm[id]||30}}}
   return W}
 const dur=m=>m<60?m+' Min.':Math.floor(m/60)+' Std.'+(m%60?' '+m%60+' Min.':'');
-function rings(){const W=week(monday(TODAY)),T=TK.filter(t=>!paused(t)&&W[t].n);if(!T.length)return '';const c=2*Math.PI*26;
- return C.card('Diese Woche',dur(T.reduce((s,t)=>s+W[t].m,0)),'<div class="rings">'+T.map(t=>{const w=W[t],p=w.d/w.n;return '<div class="rg" role="img" aria-label="'+esc(TR[t].n)+': '+w.d+' von '+w.n+' Blöcken"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26"/>'+(p?'<circle class="f'+(p===1?' v':'')+'" cx="32" cy="32" r="26" stroke-dasharray="'+(p*c).toFixed(1)+' '+c.toFixed(1)+'"/>':'')+'</svg><b class="num">'+w.d+'/'+w.n+'</b><span>'+esc(TR[t].n)+'</span></div>'}).join('')+'</div><p class="small mute">Jeder Block füllt den Ring ein Stück.</p>')}
-/* Schmale Leiste mit dem nächsten Schritt, auf jeder Seite */
-function dock(){const n=C.rec(TODAY).off?null:next();return n?'<span class="ico">'+ic(TR[n.tr].i)+'</span><span class="sp"><b>'+esc(n.t)+'</b><small>'+(n.time?n.time+' Uhr, ':'')+n.min+' Min.</small></span><button class="btn pri" data-act="plGo" data-id="'+esc(n.id)+'" aria-label="'+esc(n.t)+' starten">Los</button>':''}
 function projCard(){const p=X().proj;if(!p||!p.steps||TODAY>p.due)return '';const n=projN(),l=p.steps.length;
  return C.card(p.t,'<span>'+(TODAY===p.due?'heute fällig':'noch '+pl(diff(TODAY,p.due),'Tag','Tage'))+'</span>','<h2>'+esc(n<l?p.steps[n][0]:'Alle Schritte gemacht')+'</h2><div class="bar" style="margin:12px 0 8px"><i style="width:'+Math.min(100,n/l*100)+'%"></i></div><p class="small mute">'+Math.min(n,l)+' von '+l+' Schritten gemacht. Fällig '+C.nice(p.due).replace(/\.$/,'')+'.</p><details class="path"><summary>Alle Schritte ansehen</summary><ol>'+p.steps.map((a,i)=>'<li class="'+(i<n?'ok':i===n?'nx':'')+'"><button disabled><span>'+(i<n?'✓':i+1)+'</span><p>'+esc(a[0])+'</p></button></li>').join('')+'</ol></details>')}
 /* Eine Zeile pro Bereich, alles Weitere steht im Fenster dahinter */
 const fu=t=>{for(let i=0;i<9;i++){const k=add(TODAY,i),o=planOn(k).find(x=>x.tr===t&&!C.rec(k).done[x.id]);if(o)return [k,o]}};
-const gRow=(v,i,t,s,p)=>'<button class="gr" data-act="sh" data-v="'+v+'"><span class="ico">'+ic(i)+'</span><span class="sp"><b>'+esc(t)+'</b><small>'+esc(s)+'</small>'+(p==null?'':'<span class="bar"><i style="width:'+p+'%"></i></span>')+'</span>'+ic('right')+'</button>';
-function tracks(){const p=X().proj,l=[];
- if(p&&p.steps&&TODAY<=p.due)l.push(gRow('tr:proj','book',p.t,Math.min(projN(),p.steps.length)+' von '+p.steps.length+' Schritten, '+(TODAY===p.due?'heute fällig':'noch '+pl(diff(TODAY,p.due),'Tag','Tage')),Math.min(100,projN()/p.steps.length*100)));
- TK.forEach(t=>{const w=paused(t)?'':when(t);l.push(gRow('tr:'+t,TR[t].i,TR[t].n,paused(t)?'pausiert':w||status(t).split('. ')[0].replace(/\.$/,''),paused(t)||t==='fit'?null:share(t)))});
- return C.card('Daran arbeitest du','',l.join(''))}
 function track1(t){if(t==='proj')return projCard();const f=paused(t)?null:fu(t);return C.card('Als Nächstes','<span>'+(paused(t)?'pausiert':when(t))+'</span>',(f?'<div class="nw"><span class="ico">'+ic(TR[t].i)+'</span><div class="sp"><h2>'+esc(f[1].t)+'</h2><p class="mute small">'+C.nice(f[0])+(f[1].time?', '+f[1].time+' Uhr':'')+', '+f[1].min+' Min.</p></div></div>':'<p class="mute">'+(paused(t)?'Dieser Bereich ruht.':'Nichts geplant.')+'</p>')+'<div class="bar" style="margin:12px 0 8px"><i style="width:'+share(t)+'%"></i></div><p class="small mute">'+esc(status(t))+'</p>'+path(t)+'<div class="row" style="margin-top:12px">'+(paused(t)?'':'<button class="btn pri sp" data-act="plAny" data-t="'+t+'">Jetzt üben</button>')+(t==='geld'?'<button class="btn" data-act="cash">Einnahme</button>':t==='eng'&&!paused(t)?'<button class="btn" data-act="plVerb">Verben</button>':'')+'<button class="btn" data-act="pause" data-t="'+t+'">'+(paused(t)?'Weitermachen':'Pause')+'</button></div>')}
 function schedSheet(){
  const hr=(X().hol||[]).concat([['','']]);
@@ -656,7 +681,7 @@ const clean=o=>Object.fromEntries(Object.entries(o||{}).filter(e=>e[0].split(':'
 const go=o=>{const r=C.day(TODAY);r.plan=(r.plan||[]).filter(x=>x.id!==o.id).concat(o);start(o.id);r.plan=r.plan.filter(x=>x!==o)};
 const ACT={
  plGo:d=>{beepInit();start(d.id)},plS2:d=>{const id=d.id;stopT();S=null;start(id)},
- plAny:d=>{C.closeSheet();beepInit();const n=today().find(o=>o.tr===d.t&&!C.rec(TODAY).done[o.id]);if(n)start(n.id);else go(extra(d.t))},
+ plAny:d=>{C.closeSheet();beepInit();const n=today().find(o=>o.tr===d.t&&!C.rec(TODAY).done[o.id]);if(n)start(n.id);else{const o=extra(d.t);if(d.t==='proj'&&!deal([o],{}).length)return C.toast('Alle Schritte sind schon gemacht.');go(o)}},
  gap:d=>{beepInit();const m=+d.m,open=today().filter(o=>!C.rec(TODAY).done[o.id]),f=open.filter(o=>o.min<=m).sort((a,b)=>b.min-a.min)[0];if(f&&(m>5||f.min<=5))return start(f.id);
   const c=TK.filter(t=>!paused(t)&&t!=='fit'&&t!=='geld'),left=c.map(t=>[t,C.rec(TODAY).done['p:'+t+':'+TODAY]?1:0,count(t)]).sort((a,b)=>a[1]-b[1]||a[2]-b[2])[0];
   if(!left)return C.toast('Alle Bereiche sind pausiert.');go(extra(left[0],m,m<=15?(left[0]==='auto'&&m>5?'cmd':'q'):null))},
@@ -705,4 +730,4 @@ const FORM={
  plW:()=>S&&(S.F[S.i].ans?ACT.plN():ACT.plW()),plD:()=>ACT.plD(),
  sched:f=>{const d=new FormData(f),x=X(),s={},h=[];for(let i=0;i<7;i++){const a=d.get('a'+i),b=d.get('b'+i);const o=(x.sched||{})[i];s[i]=a&&b&&a<b?(o&&o[0]===a&&o[o.length-1]===b?o:[a,b]):null}for(let i=0;d.has('f'+i);i++){const a=d.get('f'+i),b=d.get('t'+i);if(a&&b&&a<=b)h.push([a,b])}x.sched=s;x.hol=h.sort();touch();C.closeSheet();C.render();C.toast('Gespeichert. Dein Plan ist neu gerechnet.')},
  cash:f=>{const d=new FormData(f),v=+d.get('f');if(!v)return;const x=X();x.geld=(x.geld||[]).concat({d:TODAY,f:v,h:+d.get('h')||0});C.saveL();C.closeSheet();C.render()}};
-return {agenda,learnMin,learnPlan,small,projT,learn,simple,sum1,track1,names1:t=>t==='proj'?(X().proj||{}).t||'':TR[t].n,night,tune,awake,ACT,FORM,TR,isPlan,find,planOn,today,tracks,holiday,load,start,why,ext,findExt,lineHtml,brief,fixed,daySum,slots,touch,week,rings,dock,dur,names:()=>TK.map(t=>[t,TR[t].n]),open:()=>!!S}};
+return {agenda,learnMin,minBy,learnPlan,small,projT,targets,way1,urgent,weekSay,subject,nameOf,track1,names1,night,tune,awake,ACT,FORM,TR,isPlan,find,planOn,today,holiday,holNext,load,start,ext,findExt,lineHtml,brief,fixed,daySum,slots,touch,week,dur,names:()=>TK.map(t=>[t,TR[t].n]),open:()=>!!S}};
