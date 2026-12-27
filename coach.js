@@ -310,6 +310,52 @@ function lineHtml(k){
   const tap=l.y==='plan'?'plSheet':l.y==='event'||l.y==='item'?'edit':l.y==='school'?'sched':['wake','bed','calm'].includes(l.y)?'slpSheet':'';
   return '<li class="'+(l.y==='calm'?'meal':l.y)+(x&&x.mini?' mini':'')+(dn?' done':'')+(l===cur?' cur':'')+(nw>=l.b&&!ck?' past':'')+'"><time>'+hm(l.a%1440)+'</time>'+(tap?'<button class="tx" data-act="'+tap+'" data-id="'+esc(x?x.id:'')+'">':'<div class="tx">')+'<b>'+esc(l.t)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+(tap?'</button>':'</div>')+(ck?C.chk(x,k):'<span class="ico">'+ic(ICO[l.y])+'</span>')+'</li>'}).join('')+'</ol>'
   +(D.loose.length?'<div class="sec">Ohne feste Zeit</div>'+D.loose.map(x=>C.row(x,k)).join(''):'')}
+/* ---------- Heute: der Plan als Liste, die eine Aufgabe von jetzt und der Satz vom Trainer ---------- */
+/* Was genau zu tun ist, wenn keine eigenen Teilschritte da sind */
+const HOW={'eng.lek':['Vier Fragen zum Einstufen lösen','Regel und Beispiele lesen','Aufgaben wie an der Prüfung lösen'],'eng.q':['Karten der Reihe nach beantworten','Bei Fehlern die Erklärung lesen','Falsche Karten nochmals lösen'],'eng.verb':['Zeitform anschauen','Verben einsetzen','Falsche Verben wiederholen'],'eng.teil':['Text lesen oder anhören','Fragen beantworten','Lösungen vergleichen'],'eng.dict':['Satz anhören','Aufschreiben, was du verstehst','Mit der Lösung vergleichen'],'eng.write':['Aufbau und Sätze anschauen','140 bis 190 Wörter schreiben','Mit der Liste kontrollieren'],'eng.speak':['Aufgabe laut beantworten und aufnehmen','Anhören','Zwei Sätze verbessern'],'eng.mock':['Einen Teil der Probeprüfung lösen','Mit den Lösungen vergleichen','Drei Fehler richtig aufschreiben'],
+ 'auto.cmd':['Situation lesen','Laut sagen, was du der Reihe nach machst','Antippen, was du vergessen hast'],'auto.q':['Situation lesen und entscheiden','Bei Fehlern die Erklärung lesen'],'auto.log':['Antippen, was schwierig war','Einen Satz dazu schreiben'],
+ 'bm.q':['Karten der Reihe nach beantworten','Bei Fehlern die Erklärung lesen','Falsche Karten nochmals lösen'],'bm.lek':['Erste Fragen lösen, raten ist okay','Das Wichtigste lesen','Schwierigere Aufgaben lösen'],'bm.fall':['Aufgabe zuerst selbst lösen','Mit der Lösung vergleichen'],
+ fit:['Sachen bereitlegen und aufwärmen','Trainieren, was du heute willst','Kurz dehnen und etwas trinken']};
+const stepsOf=o=>o.k!=='plan'?[]:(o.tr==='proj'?((X().proj||{steps:[]}).steps[o.i]||[])[1]:o.tr==='geld'?((cfg('geld').way==='job'?PL.JOB:PL.BIZ)[o.i||0]||[])[1]:o.tr==='fit'?HOW.fit:HOW[o.tr+'.'+o.ty]||(PL.LEARN[o.ty]||{}).s)||[];
+/* Titel und Fach getrennt, damit man beides auf einen Blick sieht */
+const nameOf=o=>{if(o.k!=='plan')return [o.t,''];if(o.tr==='proj'){const p=X().proj,a=p&&p.steps[o.i];return a?[a[0],p.t]:[o.t,'']}if(o.tr==='bm'&&o.ty==='q')return [o.t.replace(/^Matura-/,''),TR.bm.n];if(o.tr==='auto'){const x=o.t.replace(/^Fahrprüfung:? /,'');return [x[0].toUpperCase()+x.slice(1),TR.auto.n]}const w=two(o);return w[1]&&o.tr!=='fit'?[w[1][0].toUpperCase()+w[1].slice(1),w[0]]:[o.t,o.tr==='fit'?o.sub||'':TR[o.tr].n]};
+function agenda(){
+ const k=TODAY,D=dayline(k),nw=nowM(),L=[],task=(x,a,b)=>{const w=nameOf(x);L.push({id:x.id,x,a,b,t:w[0],s:w[1],tr:x.k==='plan'?x.tr:'todo',task:1,done:C.isDone(x,k),min:x.min||0,tap:x.k==='plan'?'plSheet':'edit'})};
+ D.day.forEach(x=>L.push({id:x.id,z:'Heute',t:x.t,s:'',tap:'edit'}));
+ D.L.forEach(l=>{const x=l.x;
+  if(l.y==='plan'){if(x.tr!=='all')task(x,l.a,l.b)}else if(l.y==='item'){if(x.k==='todo')task(x,l.a,x.time?0:l.b)}
+  else if(l.y==='event')L.push({id:x.id,ev:1,z:x.all?'Ganz':'',a:l.a,b:l.b,go:l.go,t:l.t,s:x.all?'den ganzen Tag':'Bis '+(x.to||hm(l.b%1440))+(l.go!=null&&nw<l.go?', los um '+hm(l.go):''),past:nw>=l.b,tap:'edit'});
+  else if(l.y==='school')L.push({id:'',ev:1,a:l.a,b:l.b,t:l.t,s:'Bis '+hm(l.b),past:nw>=l.b,tap:'sched'});
+  else if(l.y==='polar')L.push({id:'',a:l.a,b:l.b,t:l.t,s:l.b-l.a+' Min., von Polar gemessen',past:1})});
+ planOn(k).filter(o=>o.tr!=='all'&&!o.time).forEach(o=>task(o));D.loose.filter(x=>x.k==='todo').forEach(x=>task(x));
+ const cur=L.find(l=>l.task&&!l.done);if(cur)cur.cur=1;
+ return {L,cur,steps:cur?stepsOf(cur.x):[],say:say2(L,cur)}}
+/* Feste Regeln, keine KI: Der Satz passt zu Uhrzeit, Frist und dem, was schon gemacht ist. Höchstens zwei Sätze */
+function say2(L,c){
+ const r=C.rec(TODAY),nw=nowM(),T=L.filter(l=>l.task),left=T.filter(l=>!l.done),p=X().proj;
+ if(r.off)return 'Heute ist Ausfalltag. Ruh dich aus, nichts stapelt sich.';
+ if(!T.length)return 'Heute steht nichts Wichtiges an. Erhol dich gut.';
+ if(!c)return 'Genau so geht ein guter Tag. '+(nw>=1080?'Leg das Handy weg und schlaf gut, morgen liegt schon alles bereit.':'Der Rest vom Tag gehört dir.');
+ const ev=L.find(l=>l.ev&&!l.past&&l.a<=nw&&nw<l.b),go=L.find(l=>l.ev&&l.go!=null&&l.go>nw&&l.go>=(c.a||0)&&l.go<=Math.max(nw,c.a||0)+(c.min||30)+60),wait=c.a!=null&&c.a>nw+20;
+ if(ev&&ev.t)return (ev.z?'Heute ist «'+ev.t+'».':'Gerade läuft «'+ev.t+'» bis '+hm(ev.b%1440)+'.')+' Danach geht es hier weiter.';
+ const last=T.filter(l=>l.done).sort((a,b)=>(+r.done[b.id]||+b.x.done||0)-(+r.done[a.id]||+a.x.done||0))[0],what=c.min?c.min+' Minuten '+(c.tr==='proj'?'«'+p.t+'»':TR[c.tr].n):'«'+c.t+'»',ex=c.x.ex&&examFor(TODAY),d=p?diff(TODAY,p.due):0,n=p&&p.steps?p.steps.length-projN():0;
+ const a=last?['Stark, «'+last.t+'» ist erledigt.','Gut gemacht, das ist weg.','Sauber, weiter so.'][T.filter(l=>l.done).length%3]:'';
+ const b=left.length===1?(T.length>1?'Der letzte Block für heute. Danach ist Feierabend.':'Nur das hier. Danach ist Feierabend.')
+  :!last&&c.tr==='proj'&&d>=0?'Zuerst «'+p.t+'». '+(d===0?'Heute':d===1?'Morgen':'In '+d+' Tagen')+' ist Abgabe, '+pl(n,'Schritt fehlt','Schritte fehlen')+' noch.'
+  :!last&&ex?'Zuerst die Prüfung: «'+ex.t+'» ist '+(diff(TODAY,ex.date)===1?'morgen':'in '+diff(TODAY,ex.date)+' Tagen')+'.'
+  :wait?'Um '+hm(c.a)+' geht es '+(last?'weiter':'los')+': '+what+'.'
+  :go?'Jetzt '+what+'. Um '+hm(go.go)+' musst du los.':last?'Jetzt '+what+'.':'Fang mit '+what+' an, dann läuft der Rest leichter.';
+ return a&&b.split('. ').length<3&&left.length>1&&!go?a+' '+b:b}
+/* Lernzeit eines Tages in Minuten. r.mi ist gemessen, sonst zählt die geplante Dauer */
+const LERN=['proj','eng','bm','auto'];
+const learnMin=k=>{const r=C.rec(k),m={};(r.list||[]).forEach(x=>m[x.id]=x.m);(r.plan||[]).forEach(o=>m[o.id]=o.min);return Object.keys(r.done||{}).filter(i=>isPlan(i)&&LERN.includes(track(i))).reduce((s,i)=>s+((r.mi||{})[i]||m[i]||30),0)};
+const learnPlan=()=>planOn(TODAY).filter(o=>LERN.includes(o.tr)).reduce((s,o)=>s+o.min,0);
+/* Kleine Dinge von heute, das Tägliche zuerst */
+const small=()=>planOn(TODAY).filter(o=>o.tr==='all').sort((a,b)=>(a.mini?1:0)-(b.mini?1:0));
+const projT=()=>{const p=X().proj;return p&&p.steps&&TODAY<=p.due&&!paused('proj')?{t:p.t,d:diff(TODAY,p.due),n:Math.min(projN(),p.steps.length),of:p.steps.length}:null};
+/* Lernen: ein Kasten pro Fach mit dem nächsten Block und dem ganzen Lernweg */
+const learn=()=>['eng','bm','auto'].map(t=>'<div class="lrn"><h2>'+TR[t].n+'</h2>'+track1(t)+'</div>').join('');
+
 /* Kurzfassung für die Mitteilung am Morgen */
 const brief=k=>dayline(k).L.filter(l=>['school','event','plan','item'].includes(l.y)&&!(l.x&&l.x.mini)&&!(l.y==='item'&&l.x.k==='habit')).map(l=>hm(l.a)+' '+l.t);
 /* Für die Mitteilungen: Termine mit Zeit (a von, b bis, go losgehen) und die Schulzeit */
@@ -550,12 +596,6 @@ function why(){const k=TODAY,b=block(k),e=examFor(k),f=form(),x=[];
  if(e)x.push('«'+e.t+'» ist in '+pl(diff(k,e.date),'Tag','Tagen')+', das geht vor.');
  else x.push(b?'Vor und nach der Schule ist Platz, dazwischen nur in Zwischenstunden.':festive(k)?'Feiertag: ein kleiner Plan reicht.':holiday(k)?'Du hast Ferien, darum ist mehr Platz.':'Du hast heute frei, darum ist mehr Platz.');
  if(done7().n<12)x.push('Die ersten Tage plane ich bewusst etwas weniger, danach kommt von selbst mehr dazu.');else if(f<0)x.push('Letzte Woche war es zu viel, darum weniger pro Tag.');if(f>0)x.push('Letzte Woche lief stark, darum kommt etwas dazu.');return x.join(' ')}
-function now(){
- const r=C.rec(TODAY);if(r.off)return C.card('Heute frei','','<p class="mute">Ausfalltag. Der Plan wartet, nichts stapelt sich.</p>','nowc');
- const t=today(),n=t.find(o=>!r.done[o.id]&&o.tr!=='all'),m=nowM(),e=evs(TODAY).find(z=>z[0]<=m&&m<z[1]),w=n&&two(n),skip=n?'<button class="linkbtn" data-act="skip" data-id="'+esc(n.id)+'">Heute nicht</button>':'';
- if(e)return C.card('Jetzt','','<h2>'+esc(e[2].t)+'</h2><p class="mute">'+(e[2].all?'Den ganzen Tag':'Bis '+(e[2].to||hm(e[1]%1440))+' Uhr')+(w&&n.time&&mins(n.time)>=e[1]?'. Danach: '+esc(w[0]):'')+'.</p>','nowc');
- if(!n)return C.card('Jetzt','',t.some(o=>o.tr!=='all')?'<h2>Alles Wichtige geschafft.</h2><p class="mute">Der Rest des Tages gehört dir.</p>':'<h2>Heute ist frei.</h2>','nowc');
- return C.card(n.time&&mins(n.time)>m?'Als Nächstes um '+n.time:'Jetzt','','<h2>'+esc(w[0])+'</h2><p class="mute">'+(w[1]?esc(w[1])+', ':'')+n.min+' Min.</p><button class="btn pri wide go1" data-now data-act="plGo" data-id="'+esc(n.id)+'">'+ic('play')+' Los</button>'+skip,'nowc')}
 const money=()=>{const l=X().geld||[],s=l.reduce((a,x)=>a+x.f,0),h=l.reduce((a,x)=>a+(x.h||0),0),c=cfg('geld'),g=goalOf('geld'),by=c.by||g&&g.date;return {s,h,goal:c.goal,by,wk:c.goal&&by&&by>TODAY?Math.max(0,(c.goal-s)/Math.max(1,diff(TODAY,by)/7)):null}};
 function status(t){
  if(t==='fit'){const c=fitLv();if(!(X().cfg||{}).fit)return 'Deinen Stand kenne ich hier noch nicht. Füg unten den Code ein, bis dahin rechne ich vorsichtig.';return pl(count('fit'),'Training','Trainings')+' erledigt. Stand: '+c.push+' Liegestütze am Stück, Intervalle '+c.int+' Mal 500 m mit Pace '+pace(c.fast)+'.'}
@@ -665,4 +705,4 @@ const FORM={
  plW:()=>S&&(S.F[S.i].ans?ACT.plN():ACT.plW()),plD:()=>ACT.plD(),
  sched:f=>{const d=new FormData(f),x=X(),s={},h=[];for(let i=0;i<7;i++){const a=d.get('a'+i),b=d.get('b'+i);const o=(x.sched||{})[i];s[i]=a&&b&&a<b?(o&&o[0]===a&&o[o.length-1]===b?o:[a,b]):null}for(let i=0;d.has('f'+i);i++){const a=d.get('f'+i),b=d.get('t'+i);if(a&&b&&a<=b)h.push([a,b])}x.sched=s;x.hol=h.sort();touch();C.closeSheet();C.render();C.toast('Gespeichert. Dein Plan ist neu gerechnet.')},
  cash:f=>{const d=new FormData(f),v=+d.get('f');if(!v)return;const x=X();x.geld=(x.geld||[]).concat({d:TODAY,f:v,h:+d.get('h')||0});C.saveL();C.closeSheet();C.render()}};
-return {simple,sum1,track1,names1:t=>t==='proj'?(X().proj||{}).t||'':TR[t].n,night,tune,awake,ACT,FORM,TR,isPlan,find,planOn,today,now,tracks,holiday,load,start,why,ext,findExt,lineHtml,brief,fixed,daySum,slots,touch,week,rings,dock,dur,names:()=>TK.map(t=>[t,TR[t].n]),open:()=>!!S}};
+return {agenda,learnMin,learnPlan,small,projT,learn,simple,sum1,track1,names1:t=>t==='proj'?(X().proj||{}).t||'':TR[t].n,night,tune,awake,ACT,FORM,TR,isPlan,find,planOn,today,tracks,holiday,load,start,why,ext,findExt,lineHtml,brief,fixed,daySum,slots,touch,week,rings,dock,dur,names:()=>TK.map(t=>[t,TR[t].n]),open:()=>!!S}};
