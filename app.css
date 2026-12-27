@@ -350,3 +350,11 @@ label.btn{cursor:pointer}
 .mb{min-height:44px;font-weight:700;font-size:15px;color:var(--navon);padding:0 10px}
 @media(max-width:959px){.bl.mr{display:none}.ph .icb.phone{align-self:start}.hb2{width:100%}.lw,.wk2{padding:16px}}
 @media(min-width:960px) and (max-width:1199px){.wk{gap:6px}.dy{padding:10px 5px}.bl{padding:8px 7px}.bl b{font-size:14px;hyphenate-limit-chars:6 3 3}.bl small{font-size:12px}}
+
+/* Aufsatz-Werkstatt */
+.esb .mu{margin:4px 0 14px}.esb .se:first-of-type{margin-top:10px}.esf{background:var(--lila);color:var(--ink)}[data-style]:not([data-style=hell]) .esf{background:var(--card2)}
+.est{font-size:20px;font-weight:700;line-height:1.3;margin-bottom:14px}.two.lk.esl{margin:-8px 0 6px}.es2{grid-template-columns:1fr 1fr}
+#esTx{min-height:38dvh;line-height:1.5}.esv{position:absolute;opacity:0;width:1px;height:1px}label.btn:focus-within{outline:2px solid var(--a2);outline-offset:2px}
+.esp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.esp>div{position:relative}.esp img{display:block;width:100%;height:190px;object-fit:cover;border-radius:14px;background:var(--card2)}.esp button{position:absolute;top:6px;right:6px;width:44px;height:44px;border-radius:50%;background:var(--dark);color:#fff;display:grid;place-items:center}.esp svg{width:18px;height:18px}
+.esn{margin-top:14px}.esn p{margin-top:4px}#esGo:disabled{opacity:.45}
+.esn a{color:inherit;text-decoration:none}
