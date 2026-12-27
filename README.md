@@ -9,7 +9,7 @@ Gestaltung nach Instagram-Reels (Dezember 2026). Grundsatz: Die App plant selbst
 - `cal.js` – liest Kalender-Dateien (.ics): Wiederholungen, Stundenplan mit Zwischenstunden, Prüfungen. Nachprüfungen zählen nicht
 - `connect.js` – Verbindungen (iPhone-Kalender, schulNetz, Polar Flow), feste Termine und die Sonntagsabfrage
 - `plans.js` – das Fachwissen dazu (Übungen, Aufgaben, Karten, Texte). Hier darf nie etwas Persönliches stehen
-- `app.css` – Aussehen, fünf Stile (Glut, Aurora, Berge, Violett, Hell)
+- `app.css` – Aussehen, fünf Stile (Hell als Standard, Glut, Aurora, Berge, Violett)
 - `interview.js` – freiwillige Fragen (7 Kapitel) und kurze Abläufe wie der Wochenrückblick
 - `fonts/` – Schriften, damit alles offline geht
 - `manifest.webmanifest` – Name und Symbol für den Home-Bildschirm

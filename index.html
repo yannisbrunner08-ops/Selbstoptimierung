@@ -7,13 +7,14 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Selbstoptimierung">
-<meta name="theme-color" content="#0c0a0b">
+<meta name="theme-color" content="#f6f6fc">
 <title>Selbstoptimierung</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=33">
-<script>try{document.documentElement.dataset.style=JSON.parse(localStorage.getItem('selbst-style'))||'glut'}catch(e){document.documentElement.dataset.style='glut'}</script>
+<link rel="stylesheet" href="app.css?v=34">
+<script>/* Seit v34 ist «Hell» der Standard. Der alte Stil wird einmal umgestellt, danach gilt die eigene Wahl */
+try{if(!localStorage.getItem('selbst-hell')){localStorage.setItem('selbst-hell','1');localStorage.setItem('selbst-style','"hell"')}document.documentElement.dataset.style=JSON.parse(localStorage.getItem('selbst-style'))||'hell'}catch(e){document.documentElement.dataset.style='hell'}</script>
 </head>
 <body>
 <main id="app"></main>
@@ -62,17 +63,17 @@
 </div>
 
 <script src="vendor/supabase.js"></script>
-<script src="interview.js?v=33"></script>
-<script src="plans.js?v=33"></script>
-<script src="klein.js?v=33"></script>
-<script src="erklaer.js?v=33"></script>
-<script src="lektion.js?v=33"></script>
-<script src="matura.js?v=33"></script>
-<script src="kurs.js?v=33"></script>
-<script src="pruefung.js?v=33"></script>
-<script src="cal.js?v=33"></script>
-<script src="coach.js?v=33"></script>
-<script src="connect.js?v=33"></script>
-<script src="app.js?v=33"></script>
+<script src="interview.js?v=34"></script>
+<script src="plans.js?v=34"></script>
+<script src="klein.js?v=34"></script>
+<script src="erklaer.js?v=34"></script>
+<script src="lektion.js?v=34"></script>
+<script src="matura.js?v=34"></script>
+<script src="kurs.js?v=34"></script>
+<script src="pruefung.js?v=34"></script>
+<script src="cal.js?v=34"></script>
+<script src="coach.js?v=34"></script>
+<script src="connect.js?v=34"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>
